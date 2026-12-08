@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire navigation lab</title>
+<meta name="claude:search" content="An interactive cath lab wire navigation simulator. Steer a guidewire through a synthetic coronary tree or across the aortic valve into the left ventricle, watching a synthetic fluoroscopy monitor at any C-arm angle beside a 3D roadmap. Runs are recorded and can be replayed, and a scripted agent can drive the wire. Research and education only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, calm, a cath lab control room at night.
+   IDEA: the boom monitor bank over the table: live fluoro left, 3D CT roadmap right, table-side controls below.
+   PICTURE: the round fluoro field with a live wire, and the red vessel tree with a cyan wire in 3D.
+   COLOUR and TYPE: graphite monitors, vessel red, wire cyan, one green for success; Barlow + Barlow Condensed.
+   LAYOUT: monitors first (stacked on phones), then the table-side pad, readouts, runs, API. */
+:root{color-scheme:light dark;--bg:light-dark(#eceef0,#0c0e11);--panel:light-dark(#ffffff,#15181d);--line:light-dark(#d5d9de,#262b33);--ink:light-dark(#14171b,#e7eaee);--mute:light-dark(#5b636d,#8d96a1);--red:#c9302c;--cyan:#22c3d6;--ok:#2fa35a;--warn:#d98b1c;--mon:#050607}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(4vw,14px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:15px}
+.tag{font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.wrap{padding:8px max(4vw,14px) 32px;max-width:1320px;margin:0 auto}
+.mons{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px}
+.mon{position:relative;background:var(--mon);border-radius:14px;overflow:hidden;aspect-ratio:1/1;border:1px solid #1d2128}
+.field{position:absolute;inset:5%;border-radius:50%;overflow:hidden;background:#000}
+.field canvas{position:absolute;inset:0;width:100%;height:100%}
+#fl{filter:contrast(1.18) blur(.35px)}
+#noise{mix-blend-mode:overlay;opacity:.55;image-rendering:pixelated}
+.vig{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 60px 18px rgba(0,0,0,.55);pointer-events:none}
+.ov{position:absolute;color:#cfd6dc;font:600 13px/1.25 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;letter-spacing:.02em}
+.tl{top:10px;left:12px}.tr{top:10px;right:12px;text-align:right}.bl{bottom:10px;left:12px}.br{bottom:10px;right:12px;text-align:right}
+#ct{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,120,60,.92);color:#fff;padding:8px 14px;border-radius:10px;font-weight:600;display:none;text-align:center}
+.status{margin:12px 0 4px;font-size:clamp(18px,2.4vw,22px);font-weight:600;line-height:1.25;min-height:1.3em}
+.status small{display:block;font-size:15px;font-weight:500;color:var(--mute)}
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input[type=text],textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:light-dark(#f4f6f8,#1d2127);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--mute)}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--cyan);color:#041114;border-color:var(--cyan)}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 10px;font-size:16px}
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.pad button{min-height:56px;font-size:16px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pad .wide{grid-column:span 2}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{min-height:38px;padding:0 10px;font-size:14px;font-weight:500}
+.sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--cyan);min-height:32px}
+.ro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;font-size:15px}
+.ro div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
+.ro span:first-child{color:var(--mute)}.ro b{font-weight:600;text-align:right}
+.fork{margin-top:8px;font-size:15px}
+.fork li{margin:2px 0}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
+.runs{list-style:none;margin:8px 0 0;padding:0;font-size:15px}
+.runs li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0}
+textarea{width:100%;min-height:90px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:8px;font:13px/1.4 ui-monospace,Menlo,monospace}
+pre{overflow-x:auto;background:light-dark(#f4f6f8,#0f1215);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;margin:8px 0}
+.note{font-size:14px;color:var(--mute)}
+footer{padding:12px max(4vw,14px) 40px;max-width:1320px;margin:0 auto;font-size:14px;color:var(--mute)}
+a{color:var(--cyan)}
+@media(max-width:760px){.mons,.grid{grid-template-columns:minmax(0,1fr)}.ro{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){#noise{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wire navigation lab</h1>
+  <span class="sub">Coronaries and aortic root, synthetic fluoro at any C-arm angle</span>
+  <span class="tag">Synthetic anatomy · research and education only</span>
+</header>
+<div class="wrap">
+  <div class="mons">
+    <div class="mon" aria-label="Synthetic fluoroscopy monitor">
+      <div class="field"><canvas id="fl"></canvas><canvas id="noise" width="160" height="160"></canvas><div class="vig"></div></div>
+      <div class="ov tl" id="ovView">RAO 30 CRA 25</div>
+      <div class="ov tr" id="ovStep">Step 0</div>
+      <div class="ov bl" id="ovLoc">Fluoro 15 fps</div>
+      <div class="ov br" id="ovTgt">Target</div>
+      <div class="banner" id="banner"></div>
+    </div>
+    <div class="mon" aria-label="3D roadmap, drag to rotate">
+      <canvas id="ct"></canvas>
+      <div class="ov tl">3D roadmap</div>
+      <div class="ov bl">Drag to rotate · pinch or scroll to zoom</div>
+      <div class="ov tr" id="ovBeam">Beam: cyan line</div>
+    </div>
+  </div>
+
+  <div class="status" id="status">Loading…</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row">
+        <button id="mCor" class="on" aria-pressed="true">Coronary</button>
+        <button id="mTav" aria-pressed="false">Aortic root (TAVR)</button>
+        <select id="tgt" aria-label="Target"></select>
+      </div>
+      <div class="pad">
+        <button id="bPull" aria-label="Pull back (down arrow)">◀ Pull</button>
+        <button id="bPush" class="go" aria-label="Push (up arrow)">Push ▶</button>
+        <button id="bCcw" aria-label="Torque counter-clockwise (left arrow)">⟲ Torque</button>
+        <button id="bCw" aria-label="Torque clockwise (right arrow)">Torque ⟳</button>
+        <button id="bInj" class="wide">Inject contrast</button>
+        <button id="bAgent">Run agent</button>
+        <button id="bReset">Reset</button>
+      </div>
+      <p class="note">Hold a button to keep pushing or torquing. Keys: ↑ push, ↓ pull, ← → torque, space inject. Each push is one step (3 mm in coronaries, 6 mm in the aorta); each torque click is 30°.</p>
+      <h2 style="margin-top:14px">C-arm</h2>
+      <div class="chips" id="presets"></div>
+      <div class="sl"><label for="sP">LAO/RAO</label><input id="sP" type="range" min="-90" max="90" step="1"><b id="vP"></b></div>
+      <div class="sl"><label for="sS">CRA/CAU</label><input id="sS" type="range" min="-45" max="45" step="1"><b id="vS"></b></div>
+      <div class="row" style="margin-top:8px">
+        <button id="bBest">Best view for target</button>
+        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cRoad" checked style="width:22px;height:22px"> Roadmap overlay</label>
+      </div>
+      <p class="note" id="bestNote"></p>
+    </div>
+
+    <div class="card">
+      <h2>Readouts</h2>
+      <div class="ro" id="ro"></div>
+      <div class="fork" id="fork"></div>
+    </div>
+
+    <div class="card">
+      <h2>Runs</h2>
+      <p class="note">Every attempt is recorded as insert/torque actions. Replays re-run the simulator and check the fingerprint matches.</p>
+      <div class="row"><button id="bSave">Save this run</button><button id="bCopy">Copy run JSON</button></div>
+      <ul class="runs" id="runs"></ul>
+      <div id="rp" style="display:none;margin-top:10px">
+        <div class="sl"><label for="sR">Replay</label><input id="sR" type="range" min="0" max="0" step="1"><b id="vR"></b></div>
+        <div class="row"><button id="bPlay">Play</button><button id="bExit">Back to live</button><span class="note" id="rpNote"></span></div>
+      </div>
+      <details style="margin-top:10px"><summary>Load a run from JSON</summary>
+        <textarea id="taRun" aria-label="Run JSON" placeholder='{"version":"cathvision-wire-sim/0.1.0", ...}'></textarea>
+        <button id="bLoad" style="margin-top:6px">Load and replay</button></details>
+    </div>
+
+    <div class="card">
+      <h2>Drive it from code or an agent</h2>
+      <p class="note">Same actions as Lumen: insertion and twist in [-1, 1]. In this page's console:</p>
+<pre id="code">const env = wireLab.env;
+env.reset({ target: 'mid LAD', view: 'RAO 30 CRA 25' });
+let obs = env.observe();
+while (!obs.reached &amp;&amp; obs.step &lt; 200) {
+  const fork = obs.fork_ahead;
+  const turn = fork &amp;&amp; fork.distance_mm &lt; 3 &amp;&amp;
+    !fork.options.find(o =&gt; o.tip_points_here).leads_to_target;
+  obs = env.step(turn ? [0, 0.5] : [1, 0]);
+  wireLab.draw();
+}
+wireLab.save(env.getRun());</pre>
+      <p class="note">For Claude over MCP, run the server from the repo (<code>node sim/mcp/server.mjs</code>). It exposes reset, step, observe, set_view, best_view, fluoro_frame (PNG) and get_run. Pass hints: false to hide the roadmap hints so the agent has to read the frames.</p>
+    </div>
+  </div>
+</div>
+<footer>
+  <p><b>Not for clinical use.</b> Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
+  <p>Inspired by Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable runs and agent tools. No Lumen code is included. 3D rendering by three.js (MIT). C-arm convention from CathVision-3D.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// CathVision wire-navigation simulator core (no dependencies; runs in browser and Node).
+// Research and education use only. Not a medical device. Not validated for clinical use.
+//
+// Ideas (insert/twist action space, replayable runs, agent-facing readouts) follow
+// Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0). No Lumen
+// code is copied here; this is an independent, browser-native implementation.
+//
+// Units: millimetres. Patient axes: +x patient Left, +y Superior, +z Anterior
+// (same as the CathVision-3D viewer after its RAS transform).
+//
+// Anatomy: SYNTHETIC. A parametric heart, aortic root and coronary tree built from
+// textbook dimensions. It is not derived from any patient scan. Swap in a CT-derived
+// centreline tree with loadTree() (see README) to run on real anatomy.
+
+const SIM_VERSION = 'cathvision-wire-sim/0.1.0';
+const D2R = Math.PI / 180;
+const R2D = 180 / Math.PI;
+
+// ---------- vector helpers ----------
+const V = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len: (a) => Math.hypot(a[0], a[1], a[2]),
+  norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
+};
+const { add, sub, mul, dot, cross, len, norm, lerp } = V;
+
+// Catmull-Rom through control points, then resample to exactly 1 mm spacing.
+function spline(ctrl, perSeg = 24) {
+  const pts = [];
+  const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]];
+  for (let i = 1; i < P.length - 2; i++) {
+    for (let k = 0; k < perSeg; k++) {
+      const t = k / perSeg, t2 = t * t, t3 = t2 * t;
+      const p = [0, 1, 2].map((j) => 0.5 * (2 * P[i][j] + (-P[i - 1][j] + P[i + 1][j]) * t +
+        (2 * P[i - 1][j] - 5 * P[i][j] + 4 * P[i + 1][j] - P[i + 2][j]) * t2 +
+        (-P[i - 1][j] + 3 * P[i][j] - 3 * P[i + 1][j] + P[i + 2][j]) * t3));
+      pts.push(p);
+    }
+  }
+  pts.push(ctrl[ctrl.length - 1]);
+  return resample(pts, 1);
+}
+
+function resample(pts, step = 1) {
+  const out = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const L = len(sub(b, a));
+    let pos = step - carry;
+    while (pos <= L) { out.push(lerp(a, b, pos / L)); pos += step; }
+    carry = L - (pos - step);
+  }
+  const last = pts[pts.length - 1];
+  if (len(sub(last, out[out.length - 1])) > 0.25) out.push(last);
+  return out;
+}
+
+// Parallel-transport frames (tangent t, normals n1, n2) along a polyline.
+function frames(pts, n0) {
+  const T = pts.map((p, i) => norm(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)])));
+  let n = n0 ? norm(sub(n0, mul(T[0], dot(n0, T[0])))) : null;
+  if (!n || !isFinite(n[0])) {
+    const ref = Math.abs(T[0][1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    n = norm(cross(T[0], ref));
+  }
+  const N1 = [n], N2 = [norm(cross(T[0], n))];
+  for (let i = 1; i < pts.length; i++) {
+    const m = N1[i - 1];
+    const n1 = norm(sub(m, mul(T[i], dot(m, T[i]))));
+    N1.push(n1); N2.push(norm(cross(T[i], n1)));
+  }
+  return { T, N1, N2 };
+}
+
+// ---------- synthetic anatomy ----------
+function buildAnatomy() {
+  const O = [20, 0, 0]; // heart centre (left of midline)
+  const L = norm([0.61, -0.5, 0.61]); // LV long axis, base -> apex (left, inferior, anterior)
+  const B = add(O, mul(L, -40)); // base centre
+  const e1 = norm(sub([0, 0, 1], mul(L, L[2]))); // anterior surface direction
+  let e2 = norm(cross(e1, L)); if (e2[0] < 0) e2 = mul(e2, -1); // left lateral direction
+  const RB = 46, H = 92;
+  const rAt = (s) => RB * (0.9 + 0.4 * s) * Math.sqrt(Math.max(0, 1 - s * s));
+  const surf = (s, phi, out = 2) => {
+    const p = phi * D2R, r = rAt(Math.min(s, 1)) + out;
+    return add(add(B, mul(L, s * H)), add(mul(e1, Math.cos(p) * r), mul(e2, Math.sin(p) * r)));
+  };
+
+  // Aortic root. Annulus normal chosen so the coplanar line runs LAO-cranial to RAO-caudal.
+  const a = norm([-0.655, 0.743, 0.131]);
+  const A0 = add(add(add(B, mul(e1, 14)), mul(e2, 12)), mul(L, -6)); // annulus centre (top of the base)
+  const uAnt = norm(sub([0, 0, 1], mul(a, a[2])));
+  let uLeft = norm(cross(a, uAnt)); if (uLeft[0] < 0) uLeft = mul(uLeft, -1);
+  const cuspDir = (psi) => add(mul(uAnt, Math.cos(psi * D2R)), mul(uLeft, Math.sin(psi * D2R)));
+  const CUSPS = { RCC: 0, LCC: 120, NCC: 240 };
+  const rootR = (h) => { // radius vs height above annulus
+    if (h <= 0) return 11 + Math.max(0, -h) * 0.02;
+    if (h < 12) return 11.5 + 4 * Math.sin((h / 12) * Math.PI / 2);
+    if (h < 22) return 15.5 - (h - 12) * 0.25;
+    return Math.min(15.5, 13 + (h - 22) * 0.12);
+  };
+
+  // Aorta centreline from proximal descending aorta, over the arch, down to the annulus.
+  const asc = [mul(a, 0), mul(a, 12), mul(a, 24)].map((p) => add(A0, p));
+  const ascTop = add(asc[2], [6, 42, 8]);
+  const aortaCtrl = [
+    [20, -60, -78], [20, -10, -78], [20, 40, -76], [19, 78, -66], [12, 100, -48], [-2, 108, -28],
+    [-14, 100, -10], ascTop, add(asc[2], [3, 18, 4]), asc[2], asc[1], asc[0],
+  ];
+  const aorta = spline(aortaCtrl);
+  // Height above annulus for each aorta sample (for radius + sinus lobes).
+  // Height above the annulus, only meaningful on the ascending part (descending aorta gets 999).
+  let ascIdx = 0, bestD = 1e9;
+  aorta.forEach((p, i) => { const dd = len(sub(p, ascTop)); if (dd < bestD) { bestD = dd; ascIdx = i; } });
+  const archStart = aorta.findIndex((p) => p[1] > 70);
+  const aortaH = aorta.map((p, i) => (i >= ascIdx ? dot(sub(p, A0), a) : 999));
+  const aortaRadius = (i, dirVec) => {
+    const h = aortaH[i];
+    if (h > 34) return 13.5;
+    let r = rootR(h);
+    if (h > 1 && h < 20 && dirVec) { // three sinus lobes
+      const d = norm(sub(dirVec, mul(a, dot(dirVec, a))));
+      let best = -1; for (const k in CUSPS) best = Math.max(best, dot(d, cuspDir(CUSPS[k])));
+      r *= 1 + 0.12 * Math.sin((h / 20) * Math.PI) * (best * 2 - 1) * 0.5 + 0.04;
+    }
+    return r;
+  };
+
+  // LV cavity path: annulus -> LVOT -> apex (interior).
+  const lvApex = add(B, mul(L, H * 0.82));
+  const lv = spline([A0, add(A0, mul(a, -14)), add(add(B, mul(L, 35)), mul(e2, 6)), lvApex]);
+
+  // Coronary ostia on the sinus wall.
+  const ostL = add(add(A0, mul(a, 13)), mul(cuspDir(120), rootR(13) + 1.2));
+  const ostR = add(add(A0, mul(a, 15)), mul(cuspDir(0), rootR(15) + 1.2));
+
+  const S = (s, phi) => surf(s, phi);
+  const lmEnd = lerp(ostL, S(0.03, 48), 0.7);
+  const segs = {};
+  const def = (id, name, ctrl, r0, r1, parent = null, attachFrac = null, extra = {}) => {
+    segs[id] = { id, name, ctrl, r0, r1, parent, attachFrac, ...extra };
+  };
+  def('LM', 'Left main', [ostL, lerp(ostL, lmEnd, 0.5), lmEnd], 2.3, 2.1, null, null, { tree: 'left' });
+  def('LAD', 'LAD', [lmEnd, S(0.07, 44), S(0.2, 37), S(0.4, 34), S(0.6, 34), S(0.8, 36), S(0.94, 42), S(1.02, 120)], 1.9, 0.7, 'LM', 1, { tree: 'left' });
+  def('LCx', 'Circumflex', [lmEnd, S(0.01, 68), S(0.0, 95), S(0.02, 125), S(0.03, 155), S(0.06, 185), S(0.1, 200)], 1.7, 0.8, 'LM', 1, { tree: 'left' });
+  def('D1', 'First diagonal', [null, S(0.3, 62), S(0.5, 78), S(0.68, 86)], 1.2, 0.6, 'LAD', 0.2, { tree: 'left' });
+  def('D2', 'Second diagonal', [null, S(0.55, 58), S(0.72, 70), S(0.85, 76)], 1.0, 0.55, 'LAD', 0.45, { tree: 'left' });
+  def('OM1', 'First obtuse marginal', [null, S(0.2, 112), S(0.45, 116), S(0.66, 118)], 1.2, 0.6, 'LCx', 0.3, { tree: 'left' });
+  def('OM2', 'Second obtuse marginal', [null, S(0.25, 160), S(0.5, 160), S(0.7, 158)], 1.1, 0.6, 'LCx', 0.62, { tree: 'left' });
+  def('RCA', 'RCA', [ostR, add(ostR, mul(cuspDir(-10), 9)), S(0.02, 345), S(0.03, 318), S(0.04, 290), S(0.04, 262), S(0.04, 238), S(0.04, 216)], 2.0, 1.3, null, null, { tree: 'right' });
+  def('PDA', 'PDA', [null, S(0.15, 214), S(0.4, 213), S(0.65, 212), S(0.8, 210)], 1.1, 0.6, 'RCA', 1, { tree: 'right' });
+  def('PLV', 'Posterolateral branch', [null, S(0.08, 200), S(0.2, 186), S(0.4, 178)], 1.0, 0.55, 'RCA', 1, { tree: 'right' });
+  def('AM', 'Acute marginal', [null, S(0.25, 272), S(0.5, 276), S(0.66, 278)], 0.9, 0.5, 'RCA', 0.55, { tree: 'right' });
+  def('AO', 'Aorta', aortaCtrl, 13, 11.5, null, null, { tree: 'aorta' });
+  def('LV', 'LV cavity', null, 3, 3, 'AO', 1, { tree: 'aorta' });
+
+  const order = ['LM', 'LAD', 'LCx', 'D1', 'D2', 'OM1', 'OM2', 'RCA', 'PDA', 'PLV', 'AM', 'AO', 'LV'];
+  for (const id of order) {
+    const s = segs[id];
+    if (id === 'AO') s.pts = aorta;
+    else if (id === 'LV') s.pts = lv;
+    else {
+      if (s.ctrl[0] === null) {
+        const p = segs[s.parent];
+        const idx = Math.round(s.attachFrac * (p.pts.length - 1));
+        s.ctrl[0] = p.pts[idx];
+      }
+      s.pts = spline(s.ctrl);
+    }
+    if (s.parent) {
+      const p = segs[s.parent];
+      s.attachIdx = Math.round(s.attachFrac * (p.pts.length - 1));
+      // branch takes off from the parent's point exactly
+      s.pts[0] = p.pts[s.attachIdx];
+    }
+    const n = s.pts.length;
+    s.len = n - 1;
+    s.radius = s.pts.map((_, i) => s.r0 + (s.r1 - s.r0) * (i / Math.max(1, n - 1)));
+    if (id === 'AO') s.radius = s.pts.map((_, i) => aortaRadius(i));
+    if (id === 'LV') s.radius = s.pts.map((_, i) => 4 + 14 * Math.sin(Math.min(1, i / (n - 1)) * Math.PI) );
+    s.fr = frames(s.pts);
+    s.children = [];
+    delete s.ctrl;
+  }
+  for (const id of order) if (segs[id].parent) segs[segs[id].parent].children.push(id);
+
+  const heart = { O, L, B, e1, e2, RB, H, surf, rAt };
+  const root = { A0, a, uAnt, uLeft, cuspDir, CUSPS, rootR, ostL, ostR, aortaH, aortaRadius, ascIdx, archStart };
+  return { segs, order, heart, root, synthetic: true, source: 'Synthetic parametric anatomy (textbook dimensions), not patient data' };
+}
+
+// ---------- targets ----------
+const TARGETS = {
+  'left main': { mode: 'coronary', seg: 'LM', frac: 0.85 },
+  'proximal LAD': { mode: 'coronary', seg: 'LAD', frac: 0.15 },
+  'mid LAD': { mode: 'coronary', seg: 'LAD', frac: 0.45 },
+  'distal LAD': { mode: 'coronary', seg: 'LAD', frac: 0.8 },
+  'D1': { mode: 'coronary', seg: 'D1', frac: 0.6 },
+  'D2': { mode: 'coronary', seg: 'D2', frac: 0.6 },
+  'proximal LCx': { mode: 'coronary', seg: 'LCx', frac: 0.15 },
+  'mid LCx': { mode: 'coronary', seg: 'LCx', frac: 0.45 },
+  'distal LCx': { mode: 'coronary', seg: 'LCx', frac: 0.8 },
+  'OM1': { mode: 'coronary', seg: 'OM1', frac: 0.6 },
+  'OM2': { mode: 'coronary', seg: 'OM2', frac: 0.6 },
+  'proximal RCA': { mode: 'coronary', seg: 'RCA', frac: 0.15 },
+  'mid RCA': { mode: 'coronary', seg: 'RCA', frac: 0.45 },
+  'distal RCA': { mode: 'coronary', seg: 'RCA', frac: 0.8 },
+  'acute marginal': { mode: 'coronary', seg: 'AM', frac: 0.6 },
+  'PDA': { mode: 'coronary', seg: 'PDA', frac: 0.6 },
+  'PLV': { mode: 'coronary', seg: 'PLV', frac: 0.6 },
+  'LV apex': { mode: 'tavr', seg: 'LV', frac: 0.9 },
+};
+
+function segLabel(segId, frac, anat) {
+  const s = anat.segs[segId];
+  if (['LAD', 'LCx', 'RCA'].includes(segId)) {
+    const z = frac < 0.33 ? 'proximal' : frac < 0.66 ? 'mid' : 'distal';
+    return `${z} ${segId}`;
+  }
+  if (segId === 'AO') {
+    const i = Math.round(frac * s.len), R = anat.root, h = R.aortaH[i];
+    if (i < R.archStart) return 'descending aorta';
+    if (i < R.ascIdx) return 'aortic arch';
+    if (h < 2) return 'aortic annulus';
+    if (h < 20) return 'aortic root (sinus)';
+    return 'ascending aorta';
+  }
+  if (segId === 'LV') return frac > 0.75 ? 'LV apex' : 'LV cavity';
+  return s.name;
+}
+
+// ---------- C-arm geometry ----------
+// primary: LAO positive, RAO negative. secondary: CRA positive, CAU negative.
+function parseView(view) {
+  if (typeof view === 'object' && view) return { primary: +view.primary || 0, secondary: +view.secondary || 0 };
+  const s = String(view || 'AP').toUpperCase();
+  let primary = 0, secondary = 0;
+  const m1 = s.match(/(LAO|RAO)\s*(-?\d+(\.\d+)?)/); if (m1) primary = (m1[1] === 'LAO' ? 1 : -1) * +m1[2];
+  const m2 = s.match(/(CRA|CRAN|CAU|CAUD)\w*\s*(-?\d+(\.\d+)?)/); if (m2) secondary = (m2[1].startsWith('CRA') ? 1 : -1) * +m2[2];
+  return { primary, secondary };
+}
+function viewName({ primary, secondary }) {
+  const p = Math.round(primary), q = Math.round(secondary);
+  const a = p === 0 ? 'AP' : `${p > 0 ? 'LAO' : 'RAO'} ${Math.abs(p)}`;
+  const b = q === 0 ? '' : ` ${q > 0 ? 'CRA' : 'CAU'} ${Math.abs(q)}`;
+  return a + b;
+}
+// Camera (detector-side viewpoint) basis for a C-arm view.
+function carmBasis(view, dist = 1000) {
+  const { primary, secondary } = parseView(view);
+  const th = primary * D2R, ph = (90 - secondary) * D2R;
+  const dir = [Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th)]; // iso -> camera
+  const fwd = mul(dir, -1);
+  const right = norm(cross(fwd, [0, 1, 0]));
+  const up = norm(cross(right, fwd));
+  return { dir, fwd, right, up, dist };
+}
+// Project a 3D point to image-plane mm at the isocentre (perspective).
+function project(p, basis, iso) {
+  const d = sub(p, iso);
+  const depth = basis.dist - dot(d, basis.dir);
+  const k = basis.dist / depth;
+  return [dot(d, basis.right) * k, dot(d, basis.up) * k, depth];
+}
+
+// Foreshortening and overlap of a segment in a given view.
+function viewQuality(anat, segId, view, iso, range = [0, 1]) {
+  const b = carmBasis(view);
+  const s = anat.segs[segId];
+  const i0 = Math.round(range[0] * s.len), i1 = Math.round(range[1] * s.len);
+  let true3 = 0, proj = 0;
+  const P = [];
+  for (let i = i0; i <= i1; i++) P.push(project(s.pts[i], b, iso));
+  for (let i = i0 + 1; i <= i1; i++) {
+    true3 += len(sub(s.pts[i], s.pts[i - 1]));
+    proj += Math.hypot(P[i - i0][0] - P[i - i0 - 1][0], P[i - i0][1] - P[i - i0 - 1][1]);
+  }
+  const fore = 1 - Math.min(1, proj / Math.max(true3, 1e-6));
+  // overlap with other vessels of the same tree
+  const others = [];
+  for (const id of anat.order) {
+    const o = anat.segs[id];
+    if (id === segId || o.tree !== s.tree) continue;
+    const skipNear = (id === s.parent) ? s.attachIdx : null;
+    for (let i = 0; i < o.pts.length; i += 2) {
+      if (skipNear !== null && Math.abs(i - skipNear) < 8) continue;
+      if (o.parent === segId && i < 8) continue;
+      if (s.parent && o.id === s.parent) { /* handled */ }
+      if (o.parent && o.parent === s.parent && o.attachIdx === s.attachIdx && i < 8) continue; // sibling at same fork
+      const q = project(o.pts[i], b, iso); q.push(o.radius[i]); others.push(q);
+    }
+  }
+  let hits = 0;
+  P.forEach((p, k) => {
+    const r = s.radius[i0 + k];
+    for (const q of others) {
+      if (Math.hypot(p[0] - q[0], p[1] - q[1]) < r + q[3] + 1) { hits++; break; }
+    }
+  });
+  return { foreshortening: fore, overlap: hits / P.length };
+}
+
+function bestView(anat, segId, iso, range) {
+  let best = null;
+  const table = [];
+  for (let pr = -60; pr <= 60; pr += 10) for (let se = -40; se <= 40; se += 10) {
+    const q = viewQuality(anat, segId, { primary: pr, secondary: se }, iso, range);
+    const score = q.foreshortening + 1.2 * q.overlap + 0.0015 * (Math.abs(pr) + Math.abs(se));
+    const row = { primary: pr, secondary: se, ...q, score };
+    table.push(row);
+    if (!best || score < best.score) best = row;
+  }
+  return { best, table };
+}
+
+// ---------- seeded RNG ----------
+function rng(seed) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1e6) / 1e6; }; }
+
+function fingerprint(obj) {
+  const str = typeof obj === 'string' ? obj : JSON.stringify(obj);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+// ---------- wire environment ----------
+class WireEnv {
+  constructor(anat = buildAnatomy()) { this.anat = anat; this.reset(); }
+
+  reset(opts = {}) {
+    const target = opts.target || 'mid LAD';
+    const T = TARGETS[target];
+    if (!T) throw new Error(`unknown target "${target}". Known: ${Object.keys(TARGETS).join(', ')}`);
+    this.target = target; this.T = T; this.mode = T.mode;
+    this.seed = opts.seed ?? 7;
+    this.view = parseView(opts.view || (this.mode === 'tavr' ? 'LAO 5 CAU 10' : 'RAO 30 CRA 25'));
+    this.hints = opts.hints !== false;
+    this.stepMm = this.mode === 'tavr' ? 6 : 3;
+    this.twistDeg = 30;
+    const tgtTree = this.anat.segs[T.seg].tree;
+    this.rootSeg = this.mode === 'tavr' ? 'AO' : (tgtTree === 'right' ? 'RCA' : 'LM');
+    this.route = [{ seg: this.rootSeg, from: 0, startD: 0, rollOffset: 0 }];
+    this.d = this.mode === 'tavr' ? Math.max(5, this.anat.root.archStart - 25) : 2;
+    this.roll = (opts.rollDeg ?? 0) * D2R;
+    this.stepCount = 0;
+    this.blocked = false; this.blockReason = '';
+    this.prolapse = 0; this.valveCrossed = false;
+    const r = rng(this.seed * 9973 + 11);
+    this.orificePsi = -65 + 50 * r(); // eccentric stenotic orifice, between RCC and NCC
+    this.actions = [];
+    this.reachedAt = null;
+    this.iso = this.mode === 'tavr' ? add(this.anat.root.A0, mul(this.anat.root.a, 10)) : this.treeCentroid(tgtTree);
+    return this.observe();
+  }
+
+  treeCentroid(tree) {
+    let c = [0, 0, 0], n = 0;
+    for (const id of this.anat.order) {
+      const s = this.anat.segs[id]; if (s.tree !== tree) continue;
+      for (const p of s.pts) { c = add(c, p); n++; }
+    }
+    return mul(c, 1 / n);
+  }
+
+  get tipPiece() { return this.route[this.route.length - 1]; }
+  tipIdx() { const p = this.tipPiece; return p.from + (this.d - p.startD); }
+
+  // Fork options at index i of segment segId (children attached there + continuation).
+  optionsAt(segId, i) {
+    const s = this.anat.segs[segId];
+    const opts = [];
+    for (const c of s.children) if (this.anat.segs[c].attachIdx === i) opts.push({ kind: 'child', seg: c });
+    if (i < s.len && opts.length) opts.unshift({ kind: 'cont', seg: segId });
+    return opts;
+  }
+
+  tipBendDir(segId, i, rollOffset) {
+    const fr = this.anat.segs[segId].fr;
+    const k = Math.max(0, Math.min(fr.T.length - 1, Math.round(i)));
+    const th = this.roll + rollOffset;
+    return add(mul(fr.N1[k], Math.cos(th)), mul(fr.N2[k], Math.sin(th)));
+  }
+
+  optionDir(segId, i, opt) {
+    const s = this.anat.segs[opt.seg];
+    if (opt.kind === 'child') return norm(sub(s.pts[Math.min(5, s.len)], s.pts[0]));
+    return norm(sub(s.pts[Math.min(i + 5, s.len)], s.pts[i]));
+  }
+
+  // Which option the tip currently points to at a fork.
+  choose(segId, i, rollOffset, opts) {
+    const t = this.anat.segs[segId].fr.T[i];
+    const b = this.tipBendDir(segId, i, rollOffset);
+    const tip = norm(add(t, mul(b, 1.1))); // ~48 deg shaped tip
+    let best = null, bestScore = -9;
+    for (const o of opts) {
+      const sc = dot(tip, this.optionDir(segId, i, o));
+      if (sc > bestScore) { bestScore = sc; best = o; }
+    }
+    return best;
+  }
+
+  // Valve crossing test (TAVR mode): tip aim lands in the eccentric orifice?
+  aimPoint() {
+    const R = this.anat.root;
+    const p = this.tipPiece;
+    const i = Math.min(this.tipIdx(), this.anat.segs[p.seg].len);
+    const b = this.tipBendDir(p.seg, i, p.rollOffset);
+    const bp = norm(sub(b, mul(R.a, dot(b, R.a))));
+    return mul(bp, 6.5);
+  }
+  orifice() {
+    const R = this.anat.root;
+    const radius = 3.2 + 1.3 * Math.max(0, Math.sin(this.stepCount * 1.7)); // opens and closes with the cycle
+    return { center: mul(R.cuspDir(this.orificePsi), 5.5), radius };
+  }
+  aimCusp() {
+    const R = this.anat.root, aim = norm(this.aimPoint());
+    let best = 'RCC', bv = -2;
+    for (const k in R.CUSPS) { const v = dot(aim, R.cuspDir(R.CUSPS[k])); if (v > bv) { bv = v; best = k; } }
+    return best;
+  }
+
+  step(action) {
+    let ins = 0, tw = 0;
+    if (Array.isArray(action)) { ins = +action[0] || 0; tw = +action[1] || 0; }
+    else if (action && typeof action === 'object') { ins = +action.insertion || 0; tw = +action.twist || 0; }
+    ins = Math.max(-1, Math.min(1, ins)); tw = Math.max(-1, Math.min(1, tw));
+    this.actions.push([+ins.toFixed(3), +tw.toFixed(3)]);
+    this.stepCount++;
+    this.roll += tw * this.twistDeg * D2R;
+    this.blocked = false; this.blockReason = '';
+    const delta = ins * this.stepMm;
+    if (delta > 0) this.advance(delta); else if (delta < 0) this.retract(-delta);
+    const o = this.observe();
+    if (o.reached && this.reachedAt === null) this.reachedAt = this.stepCount;
+    return o;
+  }
+
+  advance(delta) {
+    let rem = delta;
+    let guard = 0;
+    while (rem > 1e-6 && guard++ < 50) {
+      const p = this.tipPiece, s = this.anat.segs[p.seg];
+      const ti = this.tipIdx();
+      let next = s.len;
+      for (const c of s.children) { const ai = this.anat.segs[c].attachIdx; if (ai > ti + 1e-9 && ai < next) next = ai; }
+      if (ti + rem < next - 1e-9) { this.d += rem; rem = 0; break; }
+      rem -= (next - ti); this.d = p.startD + (next - p.from);
+      // decision at `next`
+      if (p.seg === 'AO' && next === s.len) { // at the aortic valve
+        const lvAvail = s.children.includes('LV');
+        const aim = this.aimPoint(), or = this.orifice();
+        const miss = len(sub(aim, or.center));
+        if (lvAvail && miss <= or.radius) {
+          this.valveCrossed = true; this.prolapse = 0;
+          this.pushPiece('LV', next);
+          continue;
+        }
+        this.blocked = true; this.blockReason = 'tip against a leaflet; wire prolapsing into the sinus';
+        this.prolapse = Math.min(4, this.prolapse + rem / this.stepMm + 0.5);
+        rem = 0; break;
+      }
+      const opts = this.optionsAt(p.seg, next);
+      if (!opts.length) {
+        this.blocked = true;
+        this.blockReason = next === s.len ? (p.seg === 'LV' ? 'wire curled at the LV apex' : 'tip at the distal end of the vessel') : 'resistance';
+        if (p.seg === 'LV') this.prolapse = Math.min(4, this.prolapse + 1);
+        rem = 0; break;
+      }
+      const pick = this.choose(p.seg, next, p.rollOffset, opts);
+      if (pick.kind === 'child') this.pushPiece(pick.seg, next);
+      // continuation: loop continues past `next`
+    }
+  }
+
+  pushPiece(childId, attachIdx) {
+    const p = this.tipPiece, s = this.anat.segs[p.seg], c = this.anat.segs[childId];
+    // carry the wire's roll across the junction
+    const th = this.roll + p.rollOffset;
+    const k = Math.min(attachIdx, s.len);
+    const bParent = add(mul(s.fr.N1[k], Math.cos(th)), mul(s.fr.N2[k], Math.sin(th)));
+    const bc = norm(sub(bParent, mul(c.fr.T[0], dot(bParent, c.fr.T[0]))));
+    const ang = Math.atan2(dot(bc, c.fr.N2[0]), dot(bc, c.fr.N1[0]));
+    p.to = attachIdx;
+    this.route.push({ seg: childId, from: 0, startD: this.d, rollOffset: ang - this.roll });
+  }
+
+  retract(delta) {
+    this.prolapse = Math.max(0, this.prolapse - delta / this.stepMm);
+    this.d = Math.max(0, this.d - delta);
+    while (this.route.length > 1 && this.d < this.tipPiece.startD - 1e-9) {
+      this.route.pop(); delete this.tipPiece.to;
+      if (this.tipPiece.seg === 'AO') this.valveCrossed = false;
+    }
+    if (this.d < this.tipPiece.startD) this.d = this.tipPiece.startD;
+  }
+
+  // Tree-path distance (mm) between two (seg, idx) locations.
+  treeDistance(a, b) {
+    const chain = (seg, idx) => { const out = []; let s = seg, i = idx; while (s) { out.push([s, i]); const S = this.anat.segs[s]; if (!S.parent) break; i = S.attachIdx; s = S.parent; } return out; };
+    const ca = chain(...a), cb = chain(...b);
+    if (ca[ca.length - 1][0] !== cb[cb.length - 1][0]) return Infinity;
+    let da = 0;
+    for (let x = 0; x < ca.length; x++) {
+      const y = cb.findIndex((e) => e[0] === ca[x][0]);
+      if (y >= 0) {
+        let db = 0; for (let k = 0; k < y; k++) db += cb[k][1];
+        return da + db + Math.abs(ca[x][1] - cb[y][1]);
+      }
+      da += ca[x][1];
+    }
+    return Infinity;
+  }
+
+  // Does the current route lead toward the target segment?
+  onRoute() {
+    const want = new Set(); let s = this.T.seg;
+    while (s) { want.add(s); s = this.anat.segs[s].parent; }
+    return this.route.every((p) => want.has(p.seg));
+  }
+
+  tipPosition() {
+    const p = this.tipPiece, s = this.anat.segs[p.seg];
+    const ti = Math.min(this.tipIdx(), s.len);
+    const i0 = Math.floor(ti), f = ti - i0;
+    return lerp(s.pts[i0], s.pts[Math.min(i0 + 1, s.len)], f);
+  }
+
+  // Polyline of the wire (centreline + shaped tip) for rendering.
+  wirePolyline() {
+    const pts = [];
+    for (const piece of this.route) {
+      const s = this.anat.segs[piece.seg];
+      const end = piece.to !== undefined ? piece.to : Math.min(this.tipIdx(), s.len);
+      const startI = piece.from;
+      for (let i = Math.ceil(startI); i <= Math.floor(end); i++) pts.push(s.pts[i]);
+    }
+    const tip = this.tipPosition();
+    if (!pts.length || len(sub(pts[pts.length - 1], tip)) > 0.05) pts.push(tip);
+    // shaped tip deflection inside the lumen
+    const p = this.tipPiece, s = this.anat.segs[p.seg];
+    const ti = Math.min(this.tipIdx(), s.len);
+    const b = this.tipBendDir(p.seg, ti, p.rollOffset);
+    const r = s.radius[Math.round(ti)] || 1;
+    let off, nBend;
+    if (p.seg === 'AO' && this.anat.root.aortaH[Math.round(ti)] < 40) { off = 6.5; nBend = 14; }
+    else if (p.seg === 'AO') { off = Math.min(r * 0.5, 5); nBend = 10; }
+    else if (p.seg === 'LV') { off = 3; nBend = 8; }
+    else { off = Math.min(r * 0.75, 1.6); nBend = 5; }
+    const n = pts.length;
+    for (let k = 0; k < Math.min(nBend, n - 1); k++) {
+      const idx = n - 1 - k, w = 1 - k / nBend;
+      pts[idx] = add(pts[idx], mul(b, off * w * w));
+    }
+    // prolapse loop in the sinus, or curl at the LV apex
+    if (this.prolapse > 0.01) {
+      const last = pts[pts.length - 1];
+      const t = p.seg === 'LV' ? this.anat.segs.LV.fr.T[this.anat.segs.LV.len] : mul(this.anat.root.a, -1);
+      const loopR = p.seg === 'LV' ? 9 : 5.5;
+      const u = norm(sub(b, mul(t, dot(b, t))));
+      const turns = Math.min(1, this.prolapse / 2.5) * 1.6 * Math.PI + 0.3;
+      for (let k = 1; k <= 24; k++) {
+        const a = (k / 24) * turns;
+        pts.push(add(last, add(mul(t, Math.sin(a) * loopR), mul(u, (1 - Math.cos(a)) * loopR))));
+      }
+    }
+    return pts;
+  }
+
+  // Catheter polyline: coronary guide (JL4/JR4-like) or AL1 in the root.
+  catheterPolyline() {
+    const A = this.anat.segs.AO;
+    const out = [];
+    if (this.mode === 'coronary') {
+      const ost = this.anat.segs[this.rootSeg].pts[0];
+      const H = this.anat.root.aortaH, R = this.anat.root;
+      let k = Math.round(A.len * 0.5); while (k < A.len && H[k] > 48) k++;
+      for (let i = 0; i <= k; i += 2) out.push(A.pts[i]);
+      // guide rests on the opposite wall of the root, then turns into the ostium
+      const h = dot(sub(ost, R.A0), R.a);
+      const toOst = norm(sub(ost, add(R.A0, mul(R.a, h))));
+      const opp = add(add(R.A0, mul(R.a, h + 14)), mul(toOst, -9));
+      const tail = spline([A.pts[k], opp, add(add(R.A0, mul(R.a, h + 4)), mul(toOst, -2)), ost]);
+      for (const p of tail.slice(1)) out.push(p);
+      return out;
+    }
+    // TAVR: AL1 follows the wire to ~18 mm behind the tip
+    const wp = this.wirePolyline();
+    const stop = Math.max(2, wp.length - 18 - Math.round(this.prolapse * 6) - 14);
+    for (let i = 0; i < stop; i++) out.push(wp[i]);
+    return out;
+  }
+
+  observe() {
+    const p = this.tipPiece, s = this.anat.segs[p.seg];
+    const ti = Math.min(this.tipIdx(), s.len);
+    const frac = ti / Math.max(1, s.len);
+    const T = this.T, tS = this.anat.segs[T.seg];
+    const tIdx = Math.round(T.frac * tS.len);
+    const dist = this.treeDistance([p.seg, Math.round(ti)], [T.seg, tIdx]);
+    const onRoute = this.onRoute();
+    const reached = p.seg === T.seg && frac >= T.frac - 0.05;
+    // next fork ahead
+    let fork = null;
+    let next = s.len;
+    for (const c of s.children) { const ai = this.anat.segs[c].attachIdx; if (ai > ti + 1e-9 && ai < next) next = ai; }
+    const opts = p.seg === 'AO' && next === s.len ? [] : this.optionsAt(p.seg, next);
+    if (opts.length) {
+      const pick = this.choose(p.seg, next, p.rollOffset, opts);
+      const want = new Set(); let q = T.seg; while (q) { want.add(q); q = this.anat.segs[q].parent; }
+      fork = {
+        distance_mm: +(next - ti).toFixed(1),
+        options: opts.map((o) => ({
+          name: o.kind === 'cont' ? `${this.anat.segs[o.seg].name} (continue)` : this.anat.segs[o.seg].name,
+          segment: o.seg, tip_points_here: o === pick,
+          ...(this.hints ? { leads_to_target: this.optionLeads(p.seg, next, o, want) } : {}),
+        })),
+      };
+    }
+    // screen clock of the tip in the current view
+    const b = carmBasis(this.view);
+    const bend = this.tipBendDir(p.seg, ti, p.rollOffset);
+    const t = s.fr.T[Math.round(ti)];
+    const tipDir = norm(add(t, mul(bend, 1.1)));
+    const sx = dot(tipDir, b.right), sy = dot(tipDir, b.up);
+    const clock = ((Math.round((Math.atan2(sx, sy) * R2D + 360) % 360 / 30) + 11) % 12) + 1;
+    const vq = this.mode === 'coronary' ? viewQuality(this.anat, T.seg, this.view, this.iso) : null;
+    const o = {
+      step: this.stepCount,
+      mode: this.mode,
+      target: this.target,
+      view: viewName(this.view),
+      insertion_mm: +this.d.toFixed(1),
+      tip: {
+        segment: p.seg, location: segLabel(p.seg, frac, this.anat), fraction: +frac.toFixed(3),
+        roll_deg: +(((this.roll * R2D) % 360 + 360) % 360).toFixed(0),
+        screen_clock: clock,
+        position_mm: this.tipPosition().map((x) => +x.toFixed(1)),
+      },
+      distance_to_target_mm: isFinite(dist) ? +dist.toFixed(1) : null,
+      on_route: onRoute,
+      reached,
+      blocked: this.blocked,
+      note: this.blockReason || (reached ? 'target reached' : onRoute ? '' : 'off route: wrong branch'),
+      fork_ahead: fork,
+    };
+    if (vq) o.target_view = { foreshortening_pct: Math.round(vq.foreshortening * 100), overlap_pct: Math.round(vq.overlap * 100) };
+    if (this.mode === 'tavr') {
+      const R = this.anat.root;
+      const aimC = this.aimCusp();
+      o.valve = {
+        crossed: this.valveCrossed,
+        tip_aims_at: aimC,
+        prolapse: +this.prolapse.toFixed(2),
+        lca_height_mm: +dot(sub(R.ostL, R.A0), R.a).toFixed(1),
+        rca_height_mm: +dot(sub(R.ostR, R.A0), R.a).toFixed(1),
+        annulus_diameter_mm: 23,
+      };
+      if (this.hints) {
+        // roll change (deg) that would aim the tip at the orifice centre
+        const pc = this.tipPiece, fr = this.anat.segs[pc.seg].fr, k = Math.min(Math.round(this.tipIdx()), fr.T.length - 1);
+        const oc = this.orifice().center;
+        const want = Math.atan2(dot(oc, fr.N2[k]), dot(oc, fr.N1[k]));
+        let dpsi = (want - (this.roll + pc.rollOffset)) * R2D; dpsi = ((dpsi % 360) + 540) % 360 - 180;
+        o.valve.orifice_offset_deg = Math.round(dpsi);
+      }
+    }
+    return o;
+  }
+
+  // Does taking option o at index i of seg lead toward the target?
+  optionLeads(seg, i, o, want) {
+    if (o.kind === 'child') return want.has(o.seg);
+    if (!want.has(seg)) return false;
+    if (this.T.seg === seg) return Math.round(this.T.frac * this.anat.segs[seg].len) > i;
+    const c = this.anat.segs[seg].children.find((x) => want.has(x));
+    return !!c && this.anat.segs[c].attachIdx > i;
+  }
+
+  setView(view) { this.view = parseView(view); return viewName(this.view); }
+
+  getRun() {
+    const o = this.observe();
+    const run = {
+      version: SIM_VERSION, anatomy: this.anat.source, mode: this.mode, target: this.target,
+      seed: this.seed, view: viewName(this.view), actions: this.actions.slice(),
+      outcome: { reached: o.reached, reached_at_step: this.reachedAt, steps: this.stepCount, final_location: o.tip.location, distance_to_target_mm: o.distance_to_target_mm },
+    };
+    run.fingerprint = fingerprint({ v: run.version, m: run.mode, t: run.target, s: run.seed, a: run.actions, o: run.outcome });
+    return run;
+  }
+}
+
+// Re-run a saved run and check it reproduces. Returns { ok, run, env }.
+function replay(run, uptoStep = Infinity, anat) {
+  const env = new WireEnv(anat);
+  env.reset({ target: run.target, seed: run.seed, view: run.view });
+  const n = Math.min(run.actions.length, uptoStep);
+  for (let i = 0; i < n; i++) env.step(run.actions[i]);
+  const again = env.getRun();
+  return { ok: n === run.actions.length ? again.fingerprint === run.fingerprint : null, env, run: again };
+}
+
+// A scripted, readout-driven policy (not AI): spins the wire at forks until the tip
+// points down the branch that leads to the target, backs out of wrong branches,
+// and probes the valve orifice in TAVR mode. Uses roadmap hints.
+function scriptedPolicy(obs, memo = {}) {
+  if (obs.reached) return null;
+  if (obs.mode === 'tavr' && !obs.valve.crossed) {
+    if (obs.blocked) { memo.back = 1; return [-0.5, 0]; }
+    if (memo.back) { memo.back = 0; const o = obs.valve.orifice_offset_deg ?? 30; return [0, Math.sign(o || 1) * 0.5]; } // probe 15 deg at a time
+    return [1, 0];
+  }
+  if (obs.blocked && obs.mode === 'tavr') return null;
+  if (!obs.on_route) return [-1, 0];
+  const f = obs.fork_ahead;
+  if (f && f.distance_mm <= 3.2) {
+    const good = f.options.find((o) => o.leads_to_target);
+    const pointing = f.options.find((o) => o.tip_points_here);
+    if (good && pointing && !good.tip_points_here) {
+      memo.spins = (memo.spins || 0) + 1;
+      return [0, 0.5];
+    }
+    memo.spins = 0;
+  }
+  if (obs.blocked) return null;
+  return [1, 0];
+}
+
+function runPolicy(env, policy = scriptedPolicy, maxSteps = 400) {
+  const memo = {};
+  let obs = env.observe();
+  for (let k = 0; k < maxSteps; k++) {
+    const a = policy(obs, memo);
+    if (!a) break;
+    obs = env.step(a);
+    if (obs.reached && obs.mode === 'coronary') break;
+    if (obs.reached && obs.mode === 'tavr' && obs.blocked) break;
+  }
+  return env.getRun();
+}
+
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const anat = buildAnatomy();
+const env = new WireEnv(anat);
+const state = { contrast: 0, roadmap: true, replay: null, agent: null, best: null };
+const PRESETS = {
+  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 30 CRA 30', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
+  tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
+};
+const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
+const hasGL = typeof THREE !== 'undefined';
+
+// ---------- three.js scenes ----------
+let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
+function tubeGeo(pts, rad, radial = 12) {
+  const fr = frames(pts);
+  const pos = [], idx = [];
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      const d = V.add(V.mul(fr.N1[i], Math.cos(a)), V.mul(fr.N2[i], Math.sin(a)));
+      const r = typeof rad === 'function' ? rad(i, d) : Array.isArray(rad) ? rad[i] : rad;
+      const p = V.add(pts[i], V.mul(d, r));
+      pos.push(p[0], p[1], p[2]);
+    }
+  }
+  for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + radial + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const mulMat = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c, c, c), blending: THREE.MultiplyBlending, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+
+function initGL() {
+  R1 = new THREE.WebGLRenderer({ canvas: $('ct'), antialias: true, alpha: true });
+  R2 = new THREE.WebGLRenderer({ canvas: $('fl'), antialias: true, preserveDrawingBuffer: true });
+  R2.setClearColor(0xdedede, 1);
+  S1 = new THREE.Scene(); S2 = new THREE.Scene();
+  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000); C2 = new THREE.PerspectiveCamera(9, 1, 10, 4000);
+  S1.add(new THREE.HemisphereLight(0xdfe8f0, 0x202020, 0.8));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(200, 300, 400); S1.add(dl);
+  // static anatomy
+  for (const id of anat.order) {
+    const s = anat.segs[id];
+    if (id === 'LV') continue;
+    const radFn = id === 'AO' ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
+    const g = tubeGeo(s.pts, radFn, id === 'AO' ? 28 : 12);
+    const m1 = new THREE.MeshPhongMaterial({ color: id === 'AO' ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: id === 'AO', opacity: id === 'AO' ? 0.33 : 1, depthWrite: id !== 'AO', side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, m1); mesh.userData.seg = id; S1.add(mesh);
+    const m2 = new THREE.Mesh(g, mulMat(1)); m2.userData = { seg: id, tree: s.tree }; S2.add(m2); fluoroVessels.push(m2);
+  }
+  // heart shell
+  const H = anat.heart, hp = [], hr = [];
+  for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
+  const hg = tubeGeo(hp, hr, 32);
+  S1.add(new THREE.Mesh(hg, new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
+  S2.add(new THREE.Mesh(hg, mulMat(0.965)));
+  // spine
+  for (let y = -150; y <= 150; y += 28) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(38, 22, 32), mulMat(0.86)); box.position.set(0, y, -100); S2.add(box);
+  }
+  // calcium on the aortic valve (both views)
+  const R = anat.root;
+  for (let k = 0; k < 18; k++) {
+    const psi = k * 20 + 7 * Math.sin(k * 3.1);
+    const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
+    const g = new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6);
+    const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); S1.add(a);
+    const b = new THREE.Mesh(g, mulMat(0.5)); b.position.set(...c); b.userData.calc = true; S2.add(b);
+  }
+  // ostia markers + target marker + beam
+  targetMarker = new THREE.Mesh(new THREE.TorusGeometry(4, 0.8, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffc43d }));
+  S1.add(targetMarker);
+  beamLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22c3d6 }));
+  S1.add(beamLine);
+}
+
+function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } for (const m of dyn2) { S2.remove(m); m.geometry.dispose(); } dyn1 = []; dyn2 = []; }
+function addDyn(pts, r, col3d, cFl) {
+  if (pts.length < 2) return;
+  const g = tubeGeo(pts, r, 8);
+  const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
+  const b = new THREE.Mesh(g, mulMat(cFl)); S2.add(b); dyn2.push(b);
+}
+
+const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
+function sizeGL() {
+  for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w) continue;
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.setSize(w, h, false);
+  }
+}
+
+function drawGL() {
+  if (!hasGL) return;
+  const e = state.replay ? state.replay.env : env;
+  clearDyn();
+  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
+  const w = e.wirePolyline();
+  addDyn(w, 0.45, 0x22c3d6, 0.3);
+  const n = Math.min(w.length, e.mode === 'tavr' ? 10 : 30);
+  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff, 0.12);
+  // fluoro vessel opacity: contrast in the engaged tree + roadmap
+  const tree = e.mode === 'tavr' ? 'aorta' : anat.segs[e.rootSeg].tree;
+  for (const m of fluoroVessels) {
+    const own = m.userData.tree === tree;
+    const lvl = Math.max(own ? state.contrast : 0, state.roadmap ? (own ? 0.18 : 0.06) : 0);
+    const k = m.userData.seg === 'AO' ? 0.16 : 0.42;
+    m.material.color.setScalar(1 - k * lvl);
+    m.visible = lvl > 0.002;
+  }
+  // target marker
+  const T = e.T, ts = anat.segs[T.seg], ti = Math.round(T.frac * ts.len);
+  targetMarker.position.set(...ts.pts[ti]);
+  const t = ts.fr.T[ti]; targetMarker.lookAt(ts.pts[ti][0] + t[0], ts.pts[ti][1] + t[1], ts.pts[ti][2] + t[2]);
+  targetMarker.scale.setScalar(e.mode === 'tavr' ? 2.5 : 1);
+  // cameras
+  const b = carmBasis(e.view), iso = e.iso;
+  C2.fov = 2 * Math.atan((e.mode === 'tavr' ? 95 : 75) / 1000) * 180 / Math.PI;
+  C2.position.set(iso[0] + b.dir[0] * 1000, iso[1] + b.dir[1] * 1000, iso[2] + b.dir[2] * 1000);
+  C2.up.set(0, 1, 0); C2.lookAt(iso[0], iso[1], iso[2]); C2.updateProjectionMatrix();
+  orbit.tgt = iso;
+  C1.position.set(iso[0] + orbit.r * Math.sin(orbit.ph) * Math.sin(orbit.th), iso[1] + orbit.r * Math.cos(orbit.ph), iso[2] + orbit.r * Math.sin(orbit.ph) * Math.cos(orbit.th));
+  C1.lookAt(iso[0], iso[1], iso[2]);
+  const far = V.add(iso, V.mul(b.dir, 160));
+  beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
+  R1.render(S1, C1); R2.render(S2, C2);
+}
+
+// ---------- UI ----------
+function fillTargets() {
+  const sel = $('tgt'); sel.innerHTML = '';
+  for (const [k, v] of Object.entries(TARGETS)) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
+  sel.value = env.target;
+  const pr = $('presets'); pr.innerHTML = '';
+  for (const p of PRESETS[env.mode]) { const b = document.createElement('button'); b.textContent = PRESET_NAMES[p] || p; b.onclick = () => setView(p); pr.appendChild(b); }
+  $('mCor').classList.toggle('on', env.mode === 'coronary'); $('mTav').classList.toggle('on', env.mode === 'tavr');
+  $('mCor').setAttribute('aria-pressed', env.mode === 'coronary'); $('mTav').setAttribute('aria-pressed', env.mode === 'tavr');
+}
+function setView(v) {
+  env.setView(v); if (state.replay) state.replay.env.setView(v);
+  syncSliders(); render();
+}
+function syncSliders() { $('sP').value = env.view.primary; $('sS').value = env.view.secondary; $('vP').textContent = (env.view.primary >= 0 ? 'LAO ' : 'RAO ') + Math.abs(env.view.primary); $('vS').textContent = (env.view.secondary >= 0 ? 'CRA ' : 'CAU ') + Math.abs(env.view.secondary); }
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function render() {
+  const e = state.replay ? state.replay.env : env;
+  const o = e.observe();
+  $('ovView').textContent = o.view; $('ovStep').textContent = (state.replay ? 'Replay ' : 'Step ') + o.step;
+  $('ovLoc').textContent = o.tip.location; $('ovTgt').textContent = 'Target: ' + o.target;
+  let st, sub = '';
+  if (o.reached) { st = `<span class="ok">Reached ${esc(o.target)} in ${e.reachedAt ?? o.step} steps</span>`; }
+  else if (o.mode === 'tavr' && !o.valve.crossed && o.blocked) { st = `<span class="warn">Wire bouncing off a leaflet</span>`; sub = 'Pull back a little, torque to re-aim, push again'; }
+  else if (!o.on_route) { st = `<span class="warn">Wrong branch: tip in ${esc(o.tip.location)}</span>`; sub = 'Pull back to the fork and torque'; }
+  else st = `Tip in ${esc(o.tip.location)} · ${o.distance_to_target_mm ?? '–'} mm to ${esc(o.target)}`;
+  if (o.blocked && !sub && !o.reached) sub = o.note;
+  $('status').innerHTML = st + (sub ? `<small>${esc(sub)}</small>` : '');
+  const bn = $('banner'); bn.style.display = o.reached ? 'block' : 'none'; bn.textContent = `${o.target} reached · ${e.reachedAt ?? o.step} steps`;
+  const rows = [
+    ['Tip', o.tip.location], ['To target', o.distance_to_target_mm == null ? '–' : o.distance_to_target_mm + ' mm'],
+    ['On route', o.on_route ? 'yes' : 'no'], ['Insertion', o.insertion_mm + ' mm'],
+    ['Torque', o.tip.roll_deg + '°'], ['Tip on screen', o.tip.screen_clock + " o'clock"],
+  ];
+  if (o.target_view) rows.push(['Target foreshortening', o.target_view.foreshortening_pct + '%'], ['Target overlap', o.target_view.overlap_pct + '%']);
+  if (o.valve) rows.push(['Valve', o.valve.crossed ? 'crossed' : 'not crossed'], ['Tip aims at', o.valve.tip_aims_at], ['LCA height', o.valve.lca_height_mm + ' mm'], ['RCA height', o.valve.rca_height_mm + ' mm']);
+  $('ro').innerHTML = rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const f = o.fork_ahead;
+  $('fork').innerHTML = f ? `<b>Fork in ${f.distance_mm} mm</b><ul>${f.options.map((x) => `<li>${esc(x.name)}${x.tip_points_here ? ' <b>← tip points here</b>' : ''}${x.leads_to_target ? ' <span class="ok">(to target)</span>' : ''}</li>`).join('')}</ul>`
+    : (o.valve && !o.valve.crossed ? `<b>Valve ahead.</b> Orifice is eccentric; tip currently aims at the ${esc(o.valve.tip_aims_at)}.` : '');
+  syncSliders();
+  try { drawGL(); } catch (err) { $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+}
+
+function act(a) {
+  if (state.replay) exitReplay();
+  env.step(a); render();
+}
+function doReset(target) {
+  stopAgent(); if (state.replay) exitReplay();
+  const keepView = target && TARGETS[target].mode === env.mode ? env.view : undefined;
+  env.reset({ target: target || env.target, view: keepView });
+  state.best = null; $('bestNote').textContent = '';
+  fillTargets(); inject(); render();
+}
+function inject() { state.contrast = 1; }
+
+// contrast washout + noise animation
+let lastT = 0, lastNoise = 0;
+const nctx = $('noise').getContext('2d'); const nimg = nctx.createImageData(160, 160);
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  if (state.contrast > 0) { state.contrast = Math.max(0, state.contrast - dt * 0.38); render(); }
+  if (t - lastNoise > 70 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    lastNoise = t; const d = nimg.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    nctx.putImageData(nimg, 0, 0);
+  }
+  requestAnimationFrame(frame);
+}
+
+// agent
+function stopAgent() { if (state.agent) { clearInterval(state.agent); state.agent = null; $('bAgent').textContent = 'Run agent'; } }
+function runAgent() {
+  if (state.agent) { stopAgent(); return; }
+  doReset(env.target);
+  const memo = {};
+  $('bAgent').textContent = 'Stop agent';
+  state.agent = setInterval(() => {
+    const o = env.observe();
+    const a = scriptedPolicy(o, memo);
+    const done = !a || o.step >= 300 || (o.reached && (o.mode === 'coronary' || o.blocked));
+    if (done) { stopAgent(); saveRun(env.getRun()); return; }
+    if (a[0] === 0 && a[1] !== 0 && o.step % 6 === 0) inject();
+    env.step(a); render();
+  }, 140);
+}
+
+// runs
+let runs = [];
+try { runs = JSON.parse(localStorage.getItem('cv-wire-runs-v1') || '[]'); } catch (e) { runs = []; }
+function persist() { try { localStorage.setItem('cv-wire-runs-v1', JSON.stringify(runs.slice(0, 30))); } catch (e) {} }
+function saveRun(run) { if (!run.actions.length) return; run.saved_at = new Date().toLocaleString(); runs.unshift(run); runs = runs.slice(0, 30); persist(); listRuns(); }
+function listRuns() {
+  $('runs').innerHTML = runs.length ? runs.map((r, i) => `<li><span><b>${esc(r.target)}</b> · ${r.outcome.reached ? '<span class="ok">reached</span>' : 'not reached'} · ${r.actions.length} steps · #${esc(r.fingerprint)}</span><span class="row"><button data-i="${i}" class="rp">Replay</button><button data-c="${i}">Copy</button></span></li>`).join('')
+    : '<li class="note">No runs yet. Push the wire or run the agent.</li>';
+}
+$('runs').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.i) startReplay(runs[+b.dataset.i]);
+  if (b.dataset.c) copy(JSON.stringify(runs[+b.dataset.c]), b);
+});
+function copy(text, btn) {
+  const done = () => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = t), 1200); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => { $('taRun').value = text; btn.textContent = 'Copy failed; JSON is in the box below'; });
+  else { $('taRun').value = text; }
+}
+function startReplay(run) {
+  stopAgent();
+  const check = replay(run, Infinity, anat);
+  state.replay = { run, env: replay(run, 0, anat).env, k: 0 };
+  if (TARGETS[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
+  state.replay.env.setView(env.view);
+  $('rp').style.display = 'block'; $('sR').max = run.actions.length; $('sR').value = 0;
+  $('rpNote').textContent = check.ok ? 'Fingerprint verified: the replay reproduces the saved run.' : 'Fingerprint mismatch: this run was made with a different simulator version.';
+  inject(); seek(0);
+}
+function seek(k) {
+  const r = state.replay; if (!r) return;
+  r.env = replay(r.run, k, anat).env; r.env.setView(env.view); r.k = k;
+  $('sR').value = k; $('vR').textContent = `${k}/${r.run.actions.length}`; render();
+}
+let playT = null;
+function exitReplay() { clearInterval(playT); playT = null; state.replay = null; $('rp').style.display = 'none'; render(); }
+
+// best view
+function best() {
+  const T = env.T;
+  if (env.mode === 'tavr') { setView('AP CAU 10'); $('bestNote').textContent = 'Coplanar view: the three cusps line up along the annular plane. Cusp overlap (RAO 20 CAU 25) isolates the non-coronary cusp.'; return; }
+  const r = bestView(anat, T.seg, env.iso, [Math.max(0, T.frac - 0.35), Math.min(1, T.frac + 0.15)]);
+  setView({ primary: r.best.primary, secondary: r.best.secondary });
+  $('bestNote').textContent = `${viewName(r.best)} shows the ${T.seg === 'LAD' || T.seg === 'LCx' || T.seg === 'RCA' ? 'segment around ' + env.target : env.target} with ${Math.round(r.best.foreshortening * 100)}% foreshortening and ${Math.round(r.best.overlap * 100)}% overlap (searched ${r.table.length} angles).`;
+}
+
+// events
+// press and hold repeats, like keeping your hand on the wire
+function holdify(id, a) {
+  const b = $(id); let t1 = null, t2 = null, viaPointer = false;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+  b.addEventListener('pointerdown', (e) => { viaPointer = true; act(a); t1 = setTimeout(() => { t2 = setInterval(() => act(a), 110); }, 380); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+  b.addEventListener('click', () => { if (viaPointer) { viaPointer = false; return; } act(a); });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+holdify('bPush', [1, 0]); holdify('bPull', [-1, 0]); holdify('bCw', [0, 1]); holdify('bCcw', [0, -1]);
+$('bInj').onclick = () => { inject(); render(); };
+$('bReset').onclick = () => doReset();
+$('bAgent').onclick = runAgent;
+$('mCor').onclick = () => doReset('mid LAD'); $('mTav').onclick = () => doReset('LV apex');
+$('tgt').onchange = (e) => doReset(e.target.value);
+$('sP').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
+$('sS').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
+$('bBest').onclick = best;
+$('cRoad').onchange = (e) => { state.roadmap = e.target.checked; render(); };
+$('bSave').onclick = () => saveRun(env.getRun());
+$('bCopy').onclick = (e) => copy(JSON.stringify(env.getRun()), e.target);
+$('sR').oninput = (e) => seek(+e.target.value);
+$('bPlay').onclick = () => {
+  if (playT) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; }
+  $('bPlay').textContent = 'Pause';
+  if (state.replay.k >= state.replay.run.actions.length) seek(0);
+  playT = setInterval(() => { const r = state.replay; if (!r || r.k >= r.run.actions.length) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; } seek(r.k + 1); }, 120);
+};
+$('bExit').onclick = exitReplay;
+$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !TARGETS[r.target]) throw new Error('not a run'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,select,textarea')) return;
+  const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
+});
+// orbit
+{
+  const c = $('ct'); const pts = new Map(); let pinch0 = 0;
+  c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  c.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    if (pts.size === 1) { orbit.th -= (e.clientX - p[0]) * 0.008; orbit.ph = Math.max(0.15, Math.min(2.95, orbit.ph - (e.clientY - p[1]) * 0.008)); }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) orbit.r = Math.max(120, Math.min(700, orbit.r * pinch0 / d)); pinch0 = d; }
+    drawGL();
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinch0 = 0; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); drawGL(); }, { passive: false });
+}
+
+window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
+
+if (hasGL) {
+  try { initGL(); } catch (err) { console.error(err); }
+  const ro = new ResizeObserver(() => { sizeGL(); drawGL(); }); ro.observe($('ct')); ro.observe($('fl'));
+  sizeGL();
+} else {
+  $('status').textContent = '3D library did not load; readouts still work.';
+}
+env.reset({ target: 'mid LAD' });
+fillTargets(); listRuns(); inject(); render();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire navigation lab</title>
+<meta name="claude:search" content="An interactive cath lab wire navigation simulator. Steer a guidewire through a synthetic coronary tree or across the aortic valve into the left ventricle, watching a synthetic fluoroscopy monitor at any C-arm angle beside a 3D roadmap. Runs are recorded and can be replayed, and a scripted agent can drive the wire. Research and education only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, calm, a cath lab control room at night.
+   IDEA: the boom monitor bank over the table: live fluoro left, 3D CT roadmap right, table-side controls below.
+   PICTURE: the round fluoro field with a live wire, and the red vessel tree with a cyan wire in 3D.
+   COLOUR and TYPE: graphite monitors, vessel red, wire cyan, one green for success; Barlow + Barlow Condensed.
+   LAYOUT: monitors first (stacked on phones), then the table-side pad, readouts, runs, API. */
+:root{color-scheme:light dark;--bg:light-dark(#eceef0,#0c0e11);--panel:light-dark(#ffffff,#15181d);--line:light-dark(#d5d9de,#262b33);--ink:light-dark(#14171b,#e7eaee);--mute:light-dark(#5b636d,#8d96a1);--red:#c9302c;--cyan:#22c3d6;--ok:#2fa35a;--warn:#d98b1c;--mon:#050607}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(4vw,14px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:15px}
+.tag{font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.wrap{padding:8px max(4vw,14px) 32px;max-width:1320px;margin:0 auto}
+.mons{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px}
+.mon{position:relative;background:var(--mon);border-radius:14px;overflow:hidden;aspect-ratio:1/1;border:1px solid #1d2128}
+.field{position:absolute;inset:5%;border-radius:50%;overflow:hidden;background:#000}
+.field canvas{position:absolute;inset:0;width:100%;height:100%}
+#fl{filter:contrast(1.18) blur(.35px)}
+#noise{mix-blend-mode:overlay;opacity:.55;image-rendering:pixelated}
+.vig{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 60px 18px rgba(0,0,0,.55);pointer-events:none}
+.ov{position:absolute;color:#cfd6dc;font:600 13px/1.25 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;letter-spacing:.02em}
+.tl{top:10px;left:12px}.tr{top:10px;right:12px;text-align:right}.bl{bottom:10px;left:12px}.br{bottom:10px;right:12px;text-align:right}
+#ct{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,120,60,.92);color:#fff;padding:8px 14px;border-radius:10px;font-weight:600;display:none;text-align:center}
+.status{margin:12px 0 4px;font-size:clamp(18px,2.4vw,22px);font-weight:600;line-height:1.25;min-height:1.3em}
+.status small{display:block;font-size:15px;font-weight:500;color:var(--mute)}
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input[type=text],textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:light-dark(#f4f6f8,#1d2127);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--mute)}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--cyan);color:#041114;border-color:var(--cyan)}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 10px;font-size:16px}
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.pad button{min-height:56px;font-size:16px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pad .wide{grid-column:span 2}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{min-height:38px;padding:0 10px;font-size:14px;font-weight:500}
+.sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--cyan);min-height:32px}
+.ro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;font-size:15px}
+.ro div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
+.ro span:first-child{color:var(--mute)}.ro b{font-weight:600;text-align:right}
+.fork{margin-top:8px;font-size:15px}
+.fork li{margin:2px 0}
+.ok{color:var(--ok)}.warn{color:var(--warn)}
+.runs{list-style:none;margin:8px 0 0;padding:0;font-size:15px}
+.runs li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0}
+textarea{width:100%;min-height:90px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:8px;font:13px/1.4 ui-monospace,Menlo,monospace}
+pre{overflow-x:auto;background:light-dark(#f4f6f8,#0f1215);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;margin:8px 0}
+.note{font-size:14px;color:var(--mute)}
+footer{padding:12px max(4vw,14px) 40px;max-width:1320px;margin:0 auto;font-size:14px;color:var(--mute)}
+a{color:var(--cyan)}
+@media(max-width:760px){.mons,.grid{grid-template-columns:minmax(0,1fr)}.ro{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){#noise{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wire navigation lab</h1>
+  <span class="sub">Coronaries and aortic root, synthetic fluoro at any C-arm angle</span>
+  <span class="tag">Synthetic anatomy · research and education only</span>
+</header>
+<div class="wrap">
+  <div class="mons">
+    <div class="mon" aria-label="Synthetic fluoroscopy monitor">
+      <div class="field"><canvas id="fl"></canvas><canvas id="noise" width="160" height="160"></canvas><div class="vig"></div></div>
+      <div class="ov tl" id="ovView">RAO 30 CRA 25</div>
+      <div class="ov tr" id="ovStep">Step 0</div>
+      <div class="ov bl" id="ovLoc">Fluoro 15 fps</div>
+      <div class="ov br" id="ovTgt">Target</div>
+      <div class="banner" id="banner"></div>
+    </div>
+    <div class="mon" aria-label="3D roadmap, drag to rotate">
+      <canvas id="ct"></canvas>
+      <div class="ov tl">3D roadmap</div>
+      <div class="ov bl">Drag to rotate · pinch or scroll to zoom</div>
+      <div class="ov tr" id="ovBeam">Beam: cyan line</div>
+    </div>
+  </div>
+
+  <div class="status" id="status">Loading…</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row">
+        <button id="mCor" class="on" aria-pressed="true">Coronary</button>
+        <button id="mTav" aria-pressed="false">Aortic root (TAVR)</button>
+        <select id="tgt" aria-label="Target"></select>
+      </div>
+      <div class="pad">
+        <button id="bPull" aria-label="Pull back (down arrow)">◀ Pull</button>
+        <button id="bPush" class="go" aria-label="Push (up arrow)">Push ▶</button>
+        <button id="bCcw" aria-label="Torque counter-clockwise (left arrow)">⟲ Torque</button>
+        <button id="bCw" aria-label="Torque clockwise (right arrow)">Torque ⟳</button>
+        <button id="bInj" class="wide">Inject contrast</button>
+        <button id="bAgent">Run agent</button>
+        <button id="bReset">Reset</button>
+      </div>
+      <p class="note">Hold a button to keep pushing or torquing. Keys: ↑ push, ↓ pull, ← → torque, space inject. Each push is one step (3 mm in coronaries, 6 mm in the aorta); each torque click is 30°.</p>
+      <h2 style="margin-top:14px">C-arm</h2>
+      <div class="chips" id="presets"></div>
+      <div class="sl"><label for="sP">LAO/RAO</label><input id="sP" type="range" min="-90" max="90" step="1"><b id="vP"></b></div>
+      <div class="sl"><label for="sS">CRA/CAU</label><input id="sS" type="range" min="-45" max="45" step="1"><b id="vS"></b></div>
+      <div class="row" style="margin-top:8px">
+        <button id="bBest">Best view for target</button>
+        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cRoad" checked style="width:22px;height:22px"> Roadmap overlay</label>
+      </div>
+      <p class="note" id="bestNote"></p>
+    </div>
+
+    <div class="card">
+      <h2>Readouts</h2>
+      <div class="ro" id="ro"></div>
+      <div class="fork" id="fork"></div>
+    </div>
+
+    <div class="card">
+      <h2>Runs</h2>
+      <p class="note">Every attempt is recorded as insert/torque actions. Replays re-run the simulator and check the fingerprint matches.</p>
+      <div class="row"><button id="bSave">Save this run</button><button id="bCopy">Copy run JSON</button></div>
+      <ul class="runs" id="runs"></ul>
+      <div id="rp" style="display:none;margin-top:10px">
+        <div class="sl"><label for="sR">Replay</label><input id="sR" type="range" min="0" max="0" step="1"><b id="vR"></b></div>
+        <div class="row"><button id="bPlay">Play</button><button id="bExit">Back to live</button><span class="note" id="rpNote"></span></div>
+      </div>
+      <details style="margin-top:10px"><summary>Load a run from JSON</summary>
+        <textarea id="taRun" aria-label="Run JSON" placeholder='{"version":"cathvision-wire-sim/0.1.0", ...}'></textarea>
+        <button id="bLoad" style="margin-top:6px">Load and replay</button></details>
+    </div>
+
+    <div class="card">
+      <h2>Drive it from code or an agent</h2>
+      <p class="note">Same actions as Lumen: insertion and twist in [-1, 1]. In this page's console:</p>
+<pre id="code">const env = wireLab.env;
+env.reset({ target: 'mid LAD', view: 'RAO 30 CRA 25' });
+let obs = env.observe();
+while (!obs.reached &amp;&amp; obs.step &lt; 200) {
+  const fork = obs.fork_ahead;
+  const turn = fork &amp;&amp; fork.distance_mm &lt; 3 &amp;&amp;
+    !fork.options.find(o =&gt; o.tip_points_here).leads_to_target;
+  obs = env.step(turn ? [0, 0.5] : [1, 0]);
+  wireLab.draw();
+}
+wireLab.save(env.getRun());</pre>
+      <p class="note">For Claude over MCP, run the server from the repo (<code>node sim/mcp/server.mjs</code>). It exposes reset, step, observe, set_view, best_view, fluoro_frame (PNG) and get_run. Pass hints: false to hide the roadmap hints so the agent has to read the frames.</p>
+    </div>
+  </div>
+</div>
+<footer>
+  <p><b>Not for clinical use.</b> Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
+  <p>Inspired by Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable runs and agent tools. No Lumen code is included. 3D rendering by three.js (MIT). C-arm convention from CathVision-3D.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*__SIM_CORE__*/
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const anat = buildAnatomy();
+const env = new WireEnv(anat);
+const state = { contrast: 0, roadmap: true, replay: null, agent: null, best: null };
+const PRESETS = {
+  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 30 CRA 30', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
+  tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
+};
+const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
+const hasGL = typeof THREE !== 'undefined';
+
+// ---------- three.js scenes ----------
+let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
+function tubeGeo(pts, rad, radial = 12) {
+  const fr = frames(pts);
+  const pos = [], idx = [];
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      const d = V.add(V.mul(fr.N1[i], Math.cos(a)), V.mul(fr.N2[i], Math.sin(a)));
+      const r = typeof rad === 'function' ? rad(i, d) : Array.isArray(rad) ? rad[i] : rad;
+      const p = V.add(pts[i], V.mul(d, r));
+      pos.push(p[0], p[1], p[2]);
+    }
+  }
+  for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < radial; j++) {
+    const a = i * (radial + 1) + j, b = a + radial + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const mulMat = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c, c, c), blending: THREE.MultiplyBlending, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+
+function initGL() {
+  R1 = new THREE.WebGLRenderer({ canvas: $('ct'), antialias: true, alpha: true });
+  R2 = new THREE.WebGLRenderer({ canvas: $('fl'), antialias: true, preserveDrawingBuffer: true });
+  R2.setClearColor(0xdedede, 1);
+  S1 = new THREE.Scene(); S2 = new THREE.Scene();
+  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000); C2 = new THREE.PerspectiveCamera(9, 1, 10, 4000);
+  S1.add(new THREE.HemisphereLight(0xdfe8f0, 0x202020, 0.8));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(200, 300, 400); S1.add(dl);
+  // static anatomy
+  for (const id of anat.order) {
+    const s = anat.segs[id];
+    if (id === 'LV') continue;
+    const radFn = id === 'AO' ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
+    const g = tubeGeo(s.pts, radFn, id === 'AO' ? 28 : 12);
+    const m1 = new THREE.MeshPhongMaterial({ color: id === 'AO' ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: id === 'AO', opacity: id === 'AO' ? 0.33 : 1, depthWrite: id !== 'AO', side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, m1); mesh.userData.seg = id; S1.add(mesh);
+    const m2 = new THREE.Mesh(g, mulMat(1)); m2.userData = { seg: id, tree: s.tree }; S2.add(m2); fluoroVessels.push(m2);
+  }
+  // heart shell
+  const H = anat.heart, hp = [], hr = [];
+  for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
+  const hg = tubeGeo(hp, hr, 32);
+  S1.add(new THREE.Mesh(hg, new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
+  S2.add(new THREE.Mesh(hg, mulMat(0.965)));
+  // spine
+  for (let y = -150; y <= 150; y += 28) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(38, 22, 32), mulMat(0.86)); box.position.set(0, y, -100); S2.add(box);
+  }
+  // calcium on the aortic valve (both views)
+  const R = anat.root;
+  for (let k = 0; k < 18; k++) {
+    const psi = k * 20 + 7 * Math.sin(k * 3.1);
+    const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
+    const g = new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6);
+    const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); S1.add(a);
+    const b = new THREE.Mesh(g, mulMat(0.5)); b.position.set(...c); b.userData.calc = true; S2.add(b);
+  }
+  // ostia markers + target marker + beam
+  targetMarker = new THREE.Mesh(new THREE.TorusGeometry(4, 0.8, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffc43d }));
+  S1.add(targetMarker);
+  beamLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22c3d6 }));
+  S1.add(beamLine);
+}
+
+function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } for (const m of dyn2) { S2.remove(m); m.geometry.dispose(); } dyn1 = []; dyn2 = []; }
+function addDyn(pts, r, col3d, cFl) {
+  if (pts.length < 2) return;
+  const g = tubeGeo(pts, r, 8);
+  const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
+  const b = new THREE.Mesh(g, mulMat(cFl)); S2.add(b); dyn2.push(b);
+}
+
+const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
+function sizeGL() {
+  for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w) continue;
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    r.setSize(w, h, false);
+  }
+}
+
+function drawGL() {
+  if (!hasGL) return;
+  const e = state.replay ? state.replay.env : env;
+  clearDyn();
+  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
+  const w = e.wirePolyline();
+  addDyn(w, 0.45, 0x22c3d6, 0.3);
+  const n = Math.min(w.length, e.mode === 'tavr' ? 10 : 30);
+  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff, 0.12);
+  // fluoro vessel opacity: contrast in the engaged tree + roadmap
+  const tree = e.mode === 'tavr' ? 'aorta' : anat.segs[e.rootSeg].tree;
+  for (const m of fluoroVessels) {
+    const own = m.userData.tree === tree;
+    const lvl = Math.max(own ? state.contrast : 0, state.roadmap ? (own ? 0.18 : 0.06) : 0);
+    const k = m.userData.seg === 'AO' ? 0.16 : 0.42;
+    m.material.color.setScalar(1 - k * lvl);
+    m.visible = lvl > 0.002;
+  }
+  // target marker
+  const T = e.T, ts = anat.segs[T.seg], ti = Math.round(T.frac * ts.len);
+  targetMarker.position.set(...ts.pts[ti]);
+  const t = ts.fr.T[ti]; targetMarker.lookAt(ts.pts[ti][0] + t[0], ts.pts[ti][1] + t[1], ts.pts[ti][2] + t[2]);
+  targetMarker.scale.setScalar(e.mode === 'tavr' ? 2.5 : 1);
+  // cameras
+  const b = carmBasis(e.view), iso = e.iso;
+  C2.fov = 2 * Math.atan((e.mode === 'tavr' ? 95 : 75) / 1000) * 180 / Math.PI;
+  C2.position.set(iso[0] + b.dir[0] * 1000, iso[1] + b.dir[1] * 1000, iso[2] + b.dir[2] * 1000);
+  C2.up.set(0, 1, 0); C2.lookAt(iso[0], iso[1], iso[2]); C2.updateProjectionMatrix();
+  orbit.tgt = iso;
+  C1.position.set(iso[0] + orbit.r * Math.sin(orbit.ph) * Math.sin(orbit.th), iso[1] + orbit.r * Math.cos(orbit.ph), iso[2] + orbit.r * Math.sin(orbit.ph) * Math.cos(orbit.th));
+  C1.lookAt(iso[0], iso[1], iso[2]);
+  const far = V.add(iso, V.mul(b.dir, 160));
+  beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
+  R1.render(S1, C1); R2.render(S2, C2);
+}
+
+// ---------- UI ----------
+function fillTargets() {
+  const sel = $('tgt'); sel.innerHTML = '';
+  for (const [k, v] of Object.entries(TARGETS)) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
+  sel.value = env.target;
+  const pr = $('presets'); pr.innerHTML = '';
+  for (const p of PRESETS[env.mode]) { const b = document.createElement('button'); b.textContent = PRESET_NAMES[p] || p; b.onclick = () => setView(p); pr.appendChild(b); }
+  $('mCor').classList.toggle('on', env.mode === 'coronary'); $('mTav').classList.toggle('on', env.mode === 'tavr');
+  $('mCor').setAttribute('aria-pressed', env.mode === 'coronary'); $('mTav').setAttribute('aria-pressed', env.mode === 'tavr');
+}
+function setView(v) {
+  env.setView(v); if (state.replay) state.replay.env.setView(v);
+  syncSliders(); render();
+}
+function syncSliders() { $('sP').value = env.view.primary; $('sS').value = env.view.secondary; $('vP').textContent = (env.view.primary >= 0 ? 'LAO ' : 'RAO ') + Math.abs(env.view.primary); $('vS').textContent = (env.view.secondary >= 0 ? 'CRA ' : 'CAU ') + Math.abs(env.view.secondary); }
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function render() {
+  const e = state.replay ? state.replay.env : env;
+  const o = e.observe();
+  $('ovView').textContent = o.view; $('ovStep').textContent = (state.replay ? 'Replay ' : 'Step ') + o.step;
+  $('ovLoc').textContent = o.tip.location; $('ovTgt').textContent = 'Target: ' + o.target;
+  let st, sub = '';
+  if (o.reached) { st = `<span class="ok">Reached ${esc(o.target)} in ${e.reachedAt ?? o.step} steps</span>`; }
+  else if (o.mode === 'tavr' && !o.valve.crossed && o.blocked) { st = `<span class="warn">Wire bouncing off a leaflet</span>`; sub = 'Pull back a little, torque to re-aim, push again'; }
+  else if (!o.on_route) { st = `<span class="warn">Wrong branch: tip in ${esc(o.tip.location)}</span>`; sub = 'Pull back to the fork and torque'; }
+  else st = `Tip in ${esc(o.tip.location)} · ${o.distance_to_target_mm ?? '–'} mm to ${esc(o.target)}`;
+  if (o.blocked && !sub && !o.reached) sub = o.note;
+  $('status').innerHTML = st + (sub ? `<small>${esc(sub)}</small>` : '');
+  const bn = $('banner'); bn.style.display = o.reached ? 'block' : 'none'; bn.textContent = `${o.target} reached · ${e.reachedAt ?? o.step} steps`;
+  const rows = [
+    ['Tip', o.tip.location], ['To target', o.distance_to_target_mm == null ? '–' : o.distance_to_target_mm + ' mm'],
+    ['On route', o.on_route ? 'yes' : 'no'], ['Insertion', o.insertion_mm + ' mm'],
+    ['Torque', o.tip.roll_deg + '°'], ['Tip on screen', o.tip.screen_clock + " o'clock"],
+  ];
+  if (o.target_view) rows.push(['Target foreshortening', o.target_view.foreshortening_pct + '%'], ['Target overlap', o.target_view.overlap_pct + '%']);
+  if (o.valve) rows.push(['Valve', o.valve.crossed ? 'crossed' : 'not crossed'], ['Tip aims at', o.valve.tip_aims_at], ['LCA height', o.valve.lca_height_mm + ' mm'], ['RCA height', o.valve.rca_height_mm + ' mm']);
+  $('ro').innerHTML = rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const f = o.fork_ahead;
+  $('fork').innerHTML = f ? `<b>Fork in ${f.distance_mm} mm</b><ul>${f.options.map((x) => `<li>${esc(x.name)}${x.tip_points_here ? ' <b>← tip points here</b>' : ''}${x.leads_to_target ? ' <span class="ok">(to target)</span>' : ''}</li>`).join('')}</ul>`
+    : (o.valve && !o.valve.crossed ? `<b>Valve ahead.</b> Orifice is eccentric; tip currently aims at the ${esc(o.valve.tip_aims_at)}.` : '');
+  syncSliders();
+  try { drawGL(); } catch (err) { $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+}
+
+function act(a) {
+  if (state.replay) exitReplay();
+  env.step(a); render();
+}
+function doReset(target) {
+  stopAgent(); if (state.replay) exitReplay();
+  const keepView = target && TARGETS[target].mode === env.mode ? env.view : undefined;
+  env.reset({ target: target || env.target, view: keepView });
+  state.best = null; $('bestNote').textContent = '';
+  fillTargets(); inject(); render();
+}
+function inject() { state.contrast = 1; }
+
+// contrast washout + noise animation
+let lastT = 0, lastNoise = 0;
+const nctx = $('noise').getContext('2d'); const nimg = nctx.createImageData(160, 160);
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  if (state.contrast > 0) { state.contrast = Math.max(0, state.contrast - dt * 0.38); render(); }
+  if (t - lastNoise > 70 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    lastNoise = t; const d = nimg.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    nctx.putImageData(nimg, 0, 0);
+  }
+  requestAnimationFrame(frame);
+}
+
+// agent
+function stopAgent() { if (state.agent) { clearInterval(state.agent); state.agent = null; $('bAgent').textContent = 'Run agent'; } }
+function runAgent() {
+  if (state.agent) { stopAgent(); return; }
+  doReset(env.target);
+  const memo = {};
+  $('bAgent').textContent = 'Stop agent';
+  state.agent = setInterval(() => {
+    const o = env.observe();
+    const a = scriptedPolicy(o, memo);
+    const done = !a || o.step >= 300 || (o.reached && (o.mode === 'coronary' || o.blocked));
+    if (done) { stopAgent(); saveRun(env.getRun()); return; }
+    if (a[0] === 0 && a[1] !== 0 && o.step % 6 === 0) inject();
+    env.step(a); render();
+  }, 140);
+}
+
+// runs
+let runs = [];
+try { runs = JSON.parse(localStorage.getItem('cv-wire-runs-v1') || '[]'); } catch (e) { runs = []; }
+function persist() { try { localStorage.setItem('cv-wire-runs-v1', JSON.stringify(runs.slice(0, 30))); } catch (e) {} }
+function saveRun(run) { if (!run.actions.length) return; run.saved_at = new Date().toLocaleString(); runs.unshift(run); runs = runs.slice(0, 30); persist(); listRuns(); }
+function listRuns() {
+  $('runs').innerHTML = runs.length ? runs.map((r, i) => `<li><span><b>${esc(r.target)}</b> · ${r.outcome.reached ? '<span class="ok">reached</span>' : 'not reached'} · ${r.actions.length} steps · #${esc(r.fingerprint)}</span><span class="row"><button data-i="${i}" class="rp">Replay</button><button data-c="${i}">Copy</button></span></li>`).join('')
+    : '<li class="note">No runs yet. Push the wire or run the agent.</li>';
+}
+$('runs').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.i) startReplay(runs[+b.dataset.i]);
+  if (b.dataset.c) copy(JSON.stringify(runs[+b.dataset.c]), b);
+});
+function copy(text, btn) {
+  const done = () => { const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = t), 1200); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => { $('taRun').value = text; btn.textContent = 'Copy failed; JSON is in the box below'; });
+  else { $('taRun').value = text; }
+}
+function startReplay(run) {
+  stopAgent();
+  const check = replay(run, Infinity, anat);
+  state.replay = { run, env: replay(run, 0, anat).env, k: 0 };
+  if (TARGETS[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
+  state.replay.env.setView(env.view);
+  $('rp').style.display = 'block'; $('sR').max = run.actions.length; $('sR').value = 0;
+  $('rpNote').textContent = check.ok ? 'Fingerprint verified: the replay reproduces the saved run.' : 'Fingerprint mismatch: this run was made with a different simulator version.';
+  inject(); seek(0);
+}
+function seek(k) {
+  const r = state.replay; if (!r) return;
+  r.env = replay(r.run, k, anat).env; r.env.setView(env.view); r.k = k;
+  $('sR').value = k; $('vR').textContent = `${k}/${r.run.actions.length}`; render();
+}
+let playT = null;
+function exitReplay() { clearInterval(playT); playT = null; state.replay = null; $('rp').style.display = 'none'; render(); }
+
+// best view
+function best() {
+  const T = env.T;
+  if (env.mode === 'tavr') { setView('AP CAU 10'); $('bestNote').textContent = 'Coplanar view: the three cusps line up along the annular plane. Cusp overlap (RAO 20 CAU 25) isolates the non-coronary cusp.'; return; }
+  const r = bestView(anat, T.seg, env.iso, [Math.max(0, T.frac - 0.35), Math.min(1, T.frac + 0.15)]);
+  setView({ primary: r.best.primary, secondary: r.best.secondary });
+  $('bestNote').textContent = `${viewName(r.best)} shows the ${T.seg === 'LAD' || T.seg === 'LCx' || T.seg === 'RCA' ? 'segment around ' + env.target : env.target} with ${Math.round(r.best.foreshortening * 100)}% foreshortening and ${Math.round(r.best.overlap * 100)}% overlap (searched ${r.table.length} angles).`;
+}
+
+// events
+// press and hold repeats, like keeping your hand on the wire
+function holdify(id, a) {
+  const b = $(id); let t1 = null, t2 = null, viaPointer = false;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+  b.addEventListener('pointerdown', (e) => { viaPointer = true; act(a); t1 = setTimeout(() => { t2 = setInterval(() => act(a), 110); }, 380); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+  b.addEventListener('click', () => { if (viaPointer) { viaPointer = false; return; } act(a); });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+holdify('bPush', [1, 0]); holdify('bPull', [-1, 0]); holdify('bCw', [0, 1]); holdify('bCcw', [0, -1]);
+$('bInj').onclick = () => { inject(); render(); };
+$('bReset').onclick = () => doReset();
+$('bAgent').onclick = runAgent;
+$('mCor').onclick = () => doReset('mid LAD'); $('mTav').onclick = () => doReset('LV apex');
+$('tgt').onchange = (e) => doReset(e.target.value);
+$('sP').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
+$('sS').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
+$('bBest').onclick = best;
+$('cRoad').onchange = (e) => { state.roadmap = e.target.checked; render(); };
+$('bSave').onclick = () => saveRun(env.getRun());
+$('bCopy').onclick = (e) => copy(JSON.stringify(env.getRun()), e.target);
+$('sR').oninput = (e) => seek(+e.target.value);
+$('bPlay').onclick = () => {
+  if (playT) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; }
+  $('bPlay').textContent = 'Pause';
+  if (state.replay.k >= state.replay.run.actions.length) seek(0);
+  playT = setInterval(() => { const r = state.replay; if (!r || r.k >= r.run.actions.length) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; } seek(r.k + 1); }, 120);
+};
+$('bExit').onclick = exitReplay;
+$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !TARGETS[r.target]) throw new Error('not a run'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,select,textarea')) return;
+  const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+  if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
+});
+// orbit
+{
+  const c = $('ct'); const pts = new Map(); let pinch0 = 0;
+  c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  c.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    if (pts.size === 1) { orbit.th -= (e.clientX - p[0]) * 0.008; orbit.ph = Math.max(0.15, Math.min(2.95, orbit.ph - (e.clientY - p[1]) * 0.008)); }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) orbit.r = Math.max(120, Math.min(700, orbit.r * pinch0 / d)); pinch0 = d; }
+    drawGL();
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinch0 = 0; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); drawGL(); }, { passive: false });
+}
+
+window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
+
+if (hasGL) {
+  try { initGL(); } catch (err) { console.error(err); }
+  const ro = new ResizeObserver(() => { sizeGL(); drawGL(); }); ro.observe($('ct')); ro.observe($('fl'));
+  sizeGL();
+} else {
+  $('status').textContent = '3D library did not load; readouts still work.';
+}
+env.reset({ target: 'mid LAD' });
+fillTargets(); listRuns(); inject(); render();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
