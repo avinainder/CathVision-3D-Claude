@@ -26,12 +26,13 @@ h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:700;lett
 .mon{position:relative;background:var(--mon);border-radius:14px;overflow:hidden;aspect-ratio:1/1;border:1px solid #1d2128}
 .field{position:absolute;inset:5%;border-radius:50%;overflow:hidden;background:#000}
 .field canvas{position:absolute;inset:0;width:100%;height:100%}
-#fl{filter:contrast(1.18) blur(.35px)}
-#noise{mix-blend-mode:overlay;opacity:.55;image-rendering:pixelated}
+#fl{filter:blur(.3px)}
+#noise{mix-blend-mode:overlay;opacity:.07}
 .vig{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 60px 18px rgba(0,0,0,.55);pointer-events:none}
 .ov{position:absolute;color:#cfd6dc;font:600 13px/1.25 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;letter-spacing:.02em}
 .tl{top:10px;left:12px}.tr{top:10px;right:12px;text-align:right}.bl{bottom:10px;left:12px}.br{bottom:10px;right:12px;text-align:right}
 #ct{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.rmTag{position:absolute;top:34px;left:12px;color:#ffd36b;font:600 12px/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;display:none;text-shadow:0 1px 2px #000}
 .banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,120,60,.92);color:#fff;padding:8px 14px;border-radius:10px;font-weight:600;display:none;text-align:center}
 .status{margin:12px 0 4px;font-size:clamp(18px,2.4vw,22px);font-weight:600;line-height:1.25;min-height:1.3em}
 .status small{display:block;font-size:15px;font-weight:500;color:var(--mute)}
@@ -80,6 +81,7 @@ a{color:var(--cyan)}
     <div class="mon" aria-label="Synthetic fluoroscopy monitor">
       <div class="field"><canvas id="fl"></canvas><canvas id="noise" width="160" height="160"></canvas><div class="vig"></div></div>
       <div class="ov tl" id="ovView">RAO 30 CRA 25</div>
+      <div class="rmTag" id="rmTag">ROADMAP</div>
       <div class="ov tr" id="ovStep">Step 0</div>
       <div class="ov bl" id="ovLoc">Fluoro 15 fps</div>
       <div class="ov br" id="ovTgt">Target</div>
@@ -87,7 +89,7 @@ a{color:var(--cyan)}
     </div>
     <div class="mon" aria-label="3D roadmap, drag to rotate">
       <canvas id="ct"></canvas>
-      <div class="ov tl">3D roadmap</div>
+      <div class="ov tl">3D model</div>
       <div class="ov bl">Drag to rotate · pinch or scroll to zoom</div>
       <div class="ov tr" id="ovBeam">Beam: cyan line</div>
     </div>
@@ -118,8 +120,10 @@ a{color:var(--cyan)}
       <div class="sl"><label for="sS">CRA/CAU</label><input id="sS" type="range" min="-45" max="45" step="1"><b id="vS"></b></div>
       <div class="row" style="margin-top:8px">
         <button id="bBest">Best view for target</button>
-        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cRoad" checked style="width:22px;height:22px"> Roadmap overlay</label>
+        <button id="bRoad" aria-pressed="false">Roadmap</button>
+        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cHint" style="width:22px;height:22px"> Vessel hints</label>
       </div>
+      <p class="note" id="roadNote">Roadmap holds a contrast frame for this C-arm position and lays it faintly over live fluoro. Moving the C-arm clears it.</p>
       <p class="note" id="bestNote"></p>
     </div>
 
@@ -127,6 +131,23 @@ a{color:var(--cyan)}
       <h2>Readouts</h2>
       <div class="ro" id="ro"></div>
       <div class="fork" id="fork"></div>
+    </div>
+
+    <div class="card">
+      <h2>Anatomy and CT</h2>
+      <div class="row">
+        <select id="anatSel" aria-label="Anatomy">
+          <option value="builtin">Built-in synthetic heart and aortic root</option>
+          <option value="sample">Sample centreline tree (synthetic)</option>
+        </select>
+        <button id="bSynCT">Synthetic CT + matching tree</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="row" style="gap:6px;font-size:15px">Tree JSON <input type="file" id="fTree" accept=".json,application/json"></label>
+        <label class="row" style="gap:6px;font-size:15px">CT (NRRD, NIfTI or DICOM files) <input type="file" id="fCT" multiple></label>
+        <button id="bNoCT">Drop CT</button>
+      </div>
+      <p class="note" id="anatNote">Fluoro is drawn by the shared virtual-fluoro core: tube thickness through a chest phantom, or a DRR when a CT is loaded. A CT must be in the same patient frame as the tree (LPS mm). Files stay in this browser.</p>
     </div>
 
     <div class="card">
@@ -162,7 +183,7 @@ wireLab.save(env.getRun());</pre>
   </div>
 </div>
 <footer>
-  <p><b>Not for clinical use.</b> Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
+  <p><b>Not for clinical use.</b> Fluoro comes from CathVision's virtual-fluoro core (src/fluoro/): cone beam (SID 1100 mm, SOD 720 mm, numbers from SlicerHeart's Virtual Cath Lab), Beer–Lambert line integrals, rendered on the CPU. Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
   <p>Inspired by Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable runs and agent tools. No Lumen code is included. 3D rendering by three.js (MIT). C-arm convention from CathVision-3D.</p>
 </footer>
 
@@ -171,6 +192,201 @@ window.addEventListener('error', (e) => { const s = document.getElementById('sta
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+const __m = {};
+__m["src/fluoro/angles.js"] = (() => {
+const __e = {};
+// C-arm angle core. Dependency-free ES module.
+//
+// ONE convention for the whole fluoro package (DICOM patient frame, LPS, mm):
+//
+//   d(α, β) = ( sin α · cos β,  −cos α · cos β,  sin β )
+//
+// is the unit vector from the isocentre towards the DETECTOR.
+//   α > 0 = LAO, α < 0 = RAO   (primary angle, rotation about the patient S axis)
+//   β > 0 = CRAN, β < 0 = CAUD (secondary angle, tilt towards the head)
+// AP (α = β = 0) puts the detector anterior: d = (0, −1, 0).
+//
+// The image is displayed head-up, as seen from the detector, detector rotation 0:
+//   u = ∂d/∂α / cos β = ( cos α,  sin α,  0 )                  → screen right
+//   v = ∂d/∂β         = ( −sin α sin β,  cos α sin β,  cos β ) → screen up
+// (u, v, d) is right-handed (u × v = d). In AP, u = +L, so a marker on the
+// patient's left appears on the screen's right, as on a cath-lab monitor.
+
+const DEG = Math.PI / 180;
+
+/** Primary/secondary angles in degrees → unit direction isocentre→detector (LPS). */
+function anglesToDirection(alphaDeg, betaDeg) {
+  const a = alphaDeg * DEG;
+  const b = betaDeg * DEG;
+  return [Math.sin(a) * Math.cos(b), -Math.cos(a) * Math.cos(b), Math.sin(b)];
+}
+
+/**
+ * Unit (or any non-zero) direction isocentre→detector (LPS) → { alpha, beta } in degrees.
+ * alpha in (−180, 180], beta in [−90, 90]. At the poles (β = ±90) alpha is 0.
+ */
+function directionToAngles(d) {
+  const n = Math.hypot(d[0], d[1], d[2]) || 1;
+  const x = d[0] / n, y = d[1] / n, z = d[2] / n;
+  const beta = Math.asin(Math.max(-1, Math.min(1, z))) / DEG;
+  const h = Math.hypot(x, y);
+  const alpha = h < 1e-9 ? 0 : Math.atan2(x, -y) / DEG;
+  return { alpha, beta };
+}
+
+/** Screen axes for a C-arm view: u = screen right, v = screen up, d = towards detector. */
+function viewAxes(alphaDeg, betaDeg) {
+  const a = alphaDeg * DEG;
+  const b = betaDeg * DEG;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  return {
+    d: [sa * cb, -ca * cb, sb],
+    u: [ca, sa, 0],
+    v: [-sa * sb, ca * sb, cb],
+  };
+}
+
+/** Split signed angles into cath-lab labels. */
+function angleLabels(alphaDeg, betaDeg) {
+  return {
+    primary: { label: alphaDeg < 0 ? 'RAO' : 'LAO', value: Math.abs(alphaDeg) },
+    secondary: { label: betaDeg > 0 ? 'CRA' : 'CAU', value: Math.abs(betaDeg) },
+  };
+}
+
+/**
+ * Monitor-style label, e.g. "RAO 20° · CRA 35°". Rounds to whole degrees.
+ * Zero primary is shown as "AP"; zero secondary is omitted ("LAO 30°") unless
+ * opts.always is set.
+ */
+function formatAngles(alphaDeg, betaDeg, opts = {}) {
+  const a = Math.round(alphaDeg);
+  const b = Math.round(betaDeg);
+  const p = a === 0 ? 'AP' : `${a < 0 ? 'RAO' : 'LAO'} ${Math.abs(a)}°`;
+  if (b === 0 && !opts.always) return p;
+  const s = `${b > 0 ? 'CRA' : 'CAU'} ${Math.abs(b)}°`;
+  return `${p} · ${s}`;
+}
+
+/**
+ * Parse "RAO 20 CRA 35", "LAO 45° · CAU 30°", "AP" → { alpha, beta } (degrees).
+ */
+function parseAngles(text) {
+  let alpha = 0, beta = 0;
+  const re = /(RAO|LAO|CRA|CRAN|CAU|CAUD)\s*(-?\d+(?:\.\d+)?)/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    const v = parseFloat(m[2]);
+    const k = m[1].toUpperCase();
+    if (k === 'RAO') alpha = -v;
+    else if (k === 'LAO') alpha = v;
+    else if (k.startsWith('CRA')) beta = v;
+    else beta = -v;
+  }
+  return { alpha, beta };
+}
+
+
+__e.DEG = DEG;
+__e.anglesToDirection = anglesToDirection;
+__e.directionToAngles = directionToAngles;
+__e.viewAxes = viewAxes;
+__e.angleLabels = angleLabels;
+__e.formatAngles = formatAngles;
+__e.parseAngles = parseAngles;
+return __e;
+})();
+__m["src/fluoro/geometry.js"] = (() => {
+const __e = {};
+// Cone-beam C-arm geometry. Dependency-free ES module.
+//
+// Defaults follow the SlicerHeart "Virtual Cath Lab" module (BSD-3-Clause,
+// https://github.com/SlicerHeart/SlicerHeart): source-to-image distance 1100 mm,
+// source-to-object (isocentre) distance 720 mm. Only the numbers are reused; no
+// code was ported.
+
+const { viewAxes } = __m["src/fluoro/angles.js"];
+
+const DEFAULT_GEOMETRY = Object.freeze({
+  sid: 1100,          // source → detector (image) distance, mm
+  sod: 720,           // source → isocentre (object) distance, mm
+  detectorSize: 250,  // square active detector edge, mm (≈ 25 cm flat panel)
+});
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * Full C-arm basis for a view.
+ * @param {object} p { alpha, beta, iso=[0,0,0], sid, sod, detectorSize, width, height }
+ * @returns {{source, detectorCenter, u, v, d, sid, sod, detW, detH, width, height, iso, alpha, beta}}
+ *   source: X-ray focal spot (LPS mm); detectorCenter: centre of the detector;
+ *   u, v: detector axes (screen right / screen up); d: unit iso→detector.
+ */
+function carmBasis(p = {}) {
+  const g = { ...DEFAULT_GEOMETRY, ...p };
+  const alpha = p.alpha || 0, beta = p.beta || 0;
+  const iso = p.iso || [0, 0, 0];
+  const { u, v, d } = viewAxes(alpha, beta);
+  const width = p.width || 512, height = p.height || width;
+  const detW = g.detectorSize;
+  const detH = g.detectorSize * (height / width);
+  return {
+    alpha, beta, iso, u, v, d,
+    sid: g.sid, sod: g.sod,
+    source: sub(iso, mul(d, g.sod)),
+    detectorCenter: add(iso, mul(d, g.sid - g.sod)),
+    detW, detH, width, height,
+  };
+}
+
+/** Magnification at the isocentre. */
+const magnification = (b) => b.sid / b.sod;
+
+/**
+ * Project a 3-D point (LPS mm) through the cone beam onto the detector.
+ * @returns {{s, t, px, py, depth}} s,t: mm on detector (right, up);
+ *   px,py: pixel coords with origin top-left (canvas convention); depth: mm from source along d.
+ */
+function projectPoint(b, X) {
+  const r = sub(X, b.source);
+  const depth = dot(r, b.d);
+  const k = b.sid / depth;
+  const s = dot(r, b.u) * k;
+  const t = dot(r, b.v) * k;
+  const px = (s / b.detW + 0.5) * b.width;
+  const py = (0.5 - t / b.detH) * b.height;
+  return { s, t, px, py, depth };
+}
+
+/**
+ * Ray for pixel (px, py) — pixel centres at integer + 0.5, origin top-left.
+ * @returns {{origin, dir, length}} dir is unit, length = source→detector pixel distance.
+ */
+function pixelRay(b, px, py) {
+  const s = (px / b.width - 0.5) * b.detW;
+  const t = (0.5 - py / b.height) * b.detH;
+  const P = add(b.detectorCenter, add(mul(b.u, s), mul(b.v, t)));
+  const r = sub(P, b.source);
+  const L = Math.hypot(r[0], r[1], r[2]);
+  return { origin: b.source, dir: mul(r, 1 / L), length: L };
+}
+
+const vec = { add, sub, mul, dot };
+
+
+__e.DEFAULT_GEOMETRY = DEFAULT_GEOMETRY;
+__e.carmBasis = carmBasis;
+__e.magnification = magnification;
+__e.projectPoint = projectPoint;
+__e.pixelRay = pixelRay;
+__e.vec = vec;
+return __e;
+})();
+__m["sim/core/sim.js"] = (() => {
+const __e = {};
 // CathVision wire-navigation simulator core (no dependencies; runs in browser and Node).
 // Research and education use only. Not a medical device. Not validated for clinical use.
 //
@@ -184,6 +400,9 @@ window.addEventListener('error', (e) => { const s = document.getElementById('sta
 // Anatomy: SYNTHETIC. A parametric heart, aortic root and coronary tree built from
 // textbook dimensions. It is not derived from any patient scan. Swap in a CT-derived
 // centreline tree with loadTree() (see README) to run on real anatomy.
+
+const { viewAxes } = __m["src/fluoro/angles.js"];
+const { DEFAULT_GEOMETRY } = __m["src/fluoro/geometry.js"];
 
 const SIM_VERSION = 'cathvision-wire-sim/0.1.0';
 const D2R = Math.PI / 180;
@@ -424,20 +643,28 @@ function viewName({ primary, secondary }) {
   const b = q === 0 ? '' : ` ${q > 0 ? 'CRA' : 'CAU'} ${Math.abs(q)}`;
   return a + b;
 }
-// Camera (detector-side viewpoint) basis for a C-arm view.
-function carmBasis(view, dist = 1000) {
+// Patient frames. The sim works in L-S-A (+x Left, +y Superior, +z Anterior); the
+// fluoro core (src/fluoro/) works in DICOM LPS. Both are right-handed.
+const simToLps = (p) => [p[0], -p[2], p[1]];
+const lpsToSim = (p) => [p[0], p[2], -p[1]];
+
+// Detector-side basis for a C-arm view. ONE angle convention, taken from the fluoro
+// core (src/fluoro/angles.js): d = (sin a cos b, -cos a cos b, sin b) in LPS,
+// isocentre -> detector, a > 0 LAO, b > 0 CRAN; u = screen right, v = screen up.
+// Returned in sim axes: dir = d (iso -> detector), right = u, up = v.
+// dist defaults to the core's source-isocentre distance (720 mm).
+function carmBasis(view, dist = DEFAULT_GEOMETRY.sod) {
   const { primary, secondary } = parseView(view);
-  const th = primary * D2R, ph = (90 - secondary) * D2R;
-  const dir = [Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th)]; // iso -> camera
-  const fwd = mul(dir, -1);
-  const right = norm(cross(fwd, [0, 1, 0]));
-  const up = norm(cross(right, fwd));
-  return { dir, fwd, right, up, dist };
+  const { d, u, v } = viewAxes(primary, secondary);
+  const dir = lpsToSim(d);
+  return { dir, fwd: mul(dir, -1), right: lpsToSim(u), up: lpsToSim(v), dist };
 }
-// Project a 3D point to image-plane mm at the isocentre (perspective).
+// Project a 3D point to image-plane mm at the isocentre: cone beam from the X-ray
+// source at iso - dir * dist (the side opposite the detector), as in src/fluoro/geometry.js.
+// Returns [right, up, distance from the source].
 function project(p, basis, iso) {
   const d = sub(p, iso);
-  const depth = basis.dist - dot(d, basis.dir);
+  const depth = basis.dist + dot(d, basis.dir);
   const k = basis.dist / depth;
   return [dot(d, basis.right) * k, dot(d, basis.up) * k, depth];
 }
@@ -508,8 +735,9 @@ class WireEnv {
 
   reset(opts = {}) {
     const target = opts.target || 'mid LAD';
-    const T = TARGETS[target];
-    if (!T) throw new Error(`unknown target "${target}". Known: ${Object.keys(TARGETS).join(', ')}`);
+    const targets = this.anat.targets || TARGETS;
+    const T = targets[target];
+    if (!T) throw new Error(`unknown target "${target}". Known: ${Object.keys(targets).join(', ')}`);
     this.target = target; this.T = T; this.mode = T.mode;
     this.seed = opts.seed ?? 7;
     this.view = parseView(opts.view || (this.mode === 'tavr' ? 'LAO 5 CAU 10' : 'RAO 30 CRA 25'));
@@ -517,7 +745,8 @@ class WireEnv {
     this.stepMm = this.mode === 'tavr' ? 6 : 3;
     this.twistDeg = 30;
     const tgtTree = this.anat.segs[T.seg].tree;
-    this.rootSeg = this.mode === 'tavr' ? 'AO' : (tgtTree === 'right' ? 'RCA' : 'LM');
+    let rootSeg = T.seg; while (this.anat.segs[rootSeg].parent) rootSeg = this.anat.segs[rootSeg].parent;
+    this.rootSeg = this.mode === 'tavr' ? 'AO' : rootSeg;
     this.route = [{ seg: this.rootSeg, from: 0, startD: 0, rollOffset: 0 }];
     this.d = this.mode === 'tavr' ? Math.max(5, this.anat.root.archStart - 25) : 2;
     this.roll = (opts.rollDeg ?? 0) * D2R;
@@ -751,6 +980,12 @@ class WireEnv {
   catheterPolyline() {
     const A = this.anat.segs.AO;
     const out = [];
+    if (this.mode === 'coronary' && (!A || !this.anat.root)) {
+      // loaded tree without an aorta: a straight guide stub backing out of the ostium
+      const s = this.anat.segs[this.rootSeg], back = mul(s.fr.T[0], -1);
+      for (let k = 60; k >= 0; k -= 3) out.push(add(s.pts[0], mul(back, k)));
+      return out;
+    }
     if (this.mode === 'coronary') {
       const ost = this.anat.segs[this.rootSeg].pts[0];
       const H = this.anat.root.aortaH, R = this.anat.root;
@@ -920,111 +1155,1945 @@ function runPolicy(env, policy = scriptedPolicy, maxSteps = 400) {
   return env.getRun();
 }
 
-// Software synthetic-fluoro projector (no WebGL). Used by the MCP server, tests and
-// thumbnails. Beer-Lambert style: each object adds path length through a tube of its
-// radius; the image is exp(-mu * thickness) per object, multiplied together.
+
+__e.SIM_VERSION = SIM_VERSION;
+__e.V = V;
+__e.resample = resample;
+__e.frames = frames;
+__e.buildAnatomy = buildAnatomy;
+__e.TARGETS = TARGETS;
+__e.segLabel = segLabel;
+__e.parseView = parseView;
+__e.viewName = viewName;
+__e.simToLps = simToLps;
+__e.lpsToSim = lpsToSim;
+__e.carmBasis = carmBasis;
+__e.project = project;
+__e.viewQuality = viewQuality;
+__e.bestView = bestView;
+__e.fingerprint = fingerprint;
+__e.WireEnv = WireEnv;
+__e.replay = replay;
+__e.scriptedPolicy = scriptedPolicy;
+__e.runPolicy = runPolicy;
+return __e;
+})();
+__m["sim/core/tree.js"] = (() => {
+const __e = {};
+// Centreline-tree loader: run the wire lab on any vessel tree (for example one
+// extracted from a CT) in place of buildAnatomy(). Format: sim/data/TREE_FORMAT.md.
+// Dependency-free; runs in Node and the browser.
+const { V, resample, frames, TARGETS, simToLps, lpsToSim } = __m["sim/core/sim.js"];
+
+const TREE_FORMAT = 'cathvision-centreline-tree/1';
+const { sub, len } = V;
+
+// frame of the file -> sim axes (L, S, A)
+const FROM = {
+  LPS: lpsToSim,
+  RAS: (p) => lpsToSim([-p[0], -p[1], p[2]]),
+  LSA: (p) => p.slice(),
+};
+const TO = {
+  LPS: simToLps,
+  RAS: (p) => { const q = simToLps(p); return [-q[0], -q[1], q[2]]; },
+  LSA: (p) => p.slice(),
+};
+
+const arcLengths = (pts) => { const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + len(sub(pts[i], pts[i - 1]))); return s; };
+// value of a per-point array at arc length x
+function atArc(S, vals, x) {
+  if (x <= 0) return vals[0];
+  for (let i = 1; i < S.length; i++) if (S[i] >= x) { const f = (x - S[i - 1]) / Math.max(1e-9, S[i] - S[i - 1]); return vals[i - 1] + (vals[i] - vals[i - 1]) * f; }
+  return vals[vals.length - 1];
+}
+
+/** Check a tree object; returns a list of problems (empty = valid). */
+function validateTree(json) {
+  const errs = [];
+  if (!json || typeof json !== 'object') return ['not an object'];
+  if (json.format && json.format !== TREE_FORMAT) errs.push(`format should be "${TREE_FORMAT}"`);
+  if (json.frame && !FROM[json.frame]) errs.push(`frame must be one of ${Object.keys(FROM).join(', ')}`);
+  if (!Array.isArray(json.segments) || !json.segments.length) return [...errs, 'segments must be a non-empty array'];
+  const ids = new Set();
+  for (const [k, s] of json.segments.entries()) {
+    const where = `segments[${k}]${s && s.id ? ` (${s.id})` : ''}`;
+    if (!s || typeof s.id !== 'string' || !s.id) { errs.push(`${where}: id required`); continue; }
+    if (ids.has(s.id)) errs.push(`${where}: duplicate id`);
+    ids.add(s.id);
+    if (!Array.isArray(s.pts) || s.pts.length < 2 || !s.pts.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) errs.push(`${where}: pts must be >= 2 [x,y,z] points`);
+    const r = s.radius;
+    if (!(Number.isFinite(r) && r > 0) && !(Array.isArray(r) && r.length === (s.pts || []).length && r.every((x) => Number.isFinite(x) && x > 0))) errs.push(`${where}: radius must be a positive number or one per point`);
+    if (s.parent != null && !Number.isInteger(s.attachIdx)) errs.push(`${where}: attachIdx (integer) required with parent`);
+  }
+  for (const s of json.segments) {
+    if (s.parent == null) continue;
+    const p = json.segments.find((x) => x.id === s.parent);
+    if (!p) errs.push(`${s.id}: parent "${s.parent}" not found`);
+    else if (s.attachIdx < 0 || s.attachIdx >= p.pts.length) errs.push(`${s.id}: attachIdx out of range for ${p.id}`);
+  }
+  // cycles
+  for (const s of json.segments) {
+    const seen = new Set(); let q = s;
+    while (q && q.parent != null) { if (seen.has(q.id)) { errs.push(`${s.id}: parent cycle`); break; } seen.add(q.id); q = json.segments.find((x) => x.id === q.parent); }
+  }
+  return errs;
+}
+
+/**
+ * Centreline tree JSON -> anatomy object for WireEnv (same shape as buildAnatomy()).
+ * Every segment is resampled to 1 mm; attachIdx is remapped by arc length and the
+ * child's first point is snapped onto the parent's centreline.
+ */
+function loadTree(json) {
+  if (typeof json === 'string') json = JSON.parse(json);
+  const errs = validateTree(json);
+  if (errs.length) throw new Error('invalid tree: ' + errs.join('; '));
+  const conv = FROM[json.frame || 'LPS'];
+  const raw = new Map(json.segments.map((s) => [s.id, s]));
+  // parents first
+  const order = [];
+  const visit = (id) => { if (order.includes(id)) return; const s = raw.get(id); if (s.parent != null) visit(s.parent); order.push(id); };
+  for (const s of json.segments) visit(s.id);
+  const segs = {};
+  for (const id of order) {
+    const r = raw.get(id);
+    const P = r.pts.map(conv);
+    const S = arcLengths(P);
+    const R = Array.isArray(r.radius) ? r.radius : P.map(() => r.radius);
+    const pts = resample(P, 1);
+    const s = { id, name: r.name || id, parent: r.parent ?? null, tree: r.tree || null, pts };
+    if (s.parent) {
+      const p = segs[s.parent];
+      const parentArc = arcLengths(raw.get(s.parent).pts.map(conv))[r.attachIdx];
+      s.attachIdx = Math.max(0, Math.min(p.pts.length - 1, Math.round(parentArc)));
+      s.attachFrac = s.attachIdx / Math.max(1, p.pts.length - 1);
+      pts[0] = p.pts[s.attachIdx];
+      if (!s.tree) s.tree = p.tree;
+    } else if (!s.tree) s.tree = id.toLowerCase();
+    s.len = pts.length - 1;
+    s.radius = pts.map((_, i) => atArc(S, R, Math.min(i, S[S.length - 1])));
+    s.r0 = s.radius[0]; s.r1 = s.radius[s.len];
+    s.fr = frames(pts);
+    s.children = [];
+    segs[id] = s;
+  }
+  for (const id of order) if (segs[id].parent) segs[segs[id].parent].children.push(id);
+  // targets: the file's, else the built-in names that exist here, else one per segment
+  let targets = {};
+  if (json.targets) for (const [k, t] of Object.entries(json.targets)) targets[k] = { mode: 'coronary', frac: 0.6, ...t };
+  else {
+    for (const [k, t] of Object.entries(TARGETS)) if (t.mode === 'coronary' && segs[t.seg]) targets[k] = t;
+    for (const id of order) if (!Object.values(targets).some((t) => t.seg === id)) targets[id] = { mode: 'coronary', seg: id, frac: 0.6 };
+  }
+  for (const t of Object.values(targets)) if (!segs[t.seg]) throw new Error(`target segment "${t.seg}" not in tree`);
+  return {
+    segs, order, targets,
+    heart: null, root: null,
+    synthetic: json.synthetic !== false,
+    source: json.source || 'Centreline tree (loaded)',
+    frame: json.frame || 'LPS',
+  };
+}
+
+/** Anatomy -> tree JSON (coronary segments only; pts in `frame`, default LPS). */
+function exportTree(anat, opts = {}) {
+  const frame = opts.frame || 'LPS';
+  const to = TO[frame];
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const segments = anat.order.filter((id) => anat.segs[id].tree !== 'aorta').map((id) => {
+    const s = anat.segs[id];
+    return {
+      id, name: s.name, tree: s.tree, parent: s.parent ?? null, attachIdx: s.parent ? s.attachIdx : null,
+      pts: s.pts.map((p) => to(p).map(r2)), radius: s.radius.map(r2),
+    };
+  });
+  return { format: TREE_FORMAT, frame, units: 'mm', synthetic: anat.synthetic !== false, source: opts.source || anat.source, segments, ...(opts.targets ? { targets: opts.targets } : {}) };
+}
+
+/**
+ * Build a tree JSON from loose tubes ({ name, centerline (LPS), r0, r1 }) such as
+ * src/fluoro demoCoronaryTree().vessels: parents are inferred from where each
+ * tube starts (nearest point on an earlier tube within `tol` mm).
+ */
+function treeFromVessels(vessels, opts = {}) {
+  const tol = opts.tol ?? 1.5;
+  const dense = (c) => (opts.smooth ? opts.smooth(c) : c);
+  const list = vessels.filter((v) => !(opts.skip || []).includes(v.name)).map((v) => ({ v, pts: dense(v.centerline) }));
+  const segments = [];
+  for (const [k, { v, pts }] of list.entries()) {
+    let best = null;
+    for (const { v: w, pts: q } of list.slice(0, k)) {
+      q.forEach((p, i) => { const d = len(sub(p, pts[0])); if (d < tol && (!best || d < best.d)) best = { d, id: w.name, i }; });
+    }
+    const n = pts.length;
+    const radius = pts.map((_, i) => +(v.r0 + (v.r1 - v.r0) * (i / Math.max(1, n - 1))).toFixed(3));
+    segments.push({
+      id: v.name, name: v.name, parent: best ? best.id : null, attachIdx: best ? best.i : null,
+      pts: pts.map((p) => p.map((x) => Math.round(x * 100) / 100)), radius,
+    });
+  }
+  // label trees from the root segment
+  for (const s of segments) {
+    let q = s; while (q.parent) q = segments.find((x) => x.id === q.parent);
+    s.tree = /^(LM|LAD|LCX|LEFT)/i.test(q.id) ? 'left' : /^RCA|RIGHT/i.test(q.id) ? 'right' : q.id.toLowerCase();
+  }
+  return { format: TREE_FORMAT, frame: 'LPS', units: 'mm', synthetic: true, source: opts.source || 'Synthetic tree', segments };
+}
 
 
-function renderFluoro(env, opts = {}) {
-  const N = opts.size || 256;
-  const fov = opts.fov || (env.mode === 'tavr' ? 190 : 150); // mm across at isocentre
-  const contrast = opts.contrast ?? 0; // 0..1 vessel opacification
-  const roadmap = opts.roadmap ?? 0;
-  const basis = carmBasis(env.view);
-  const iso = env.iso;
-  const img = new Float32Array(N * N).fill(1);
-  const px = N / fov;
-  const toPx = (p) => { const q = project(p, basis, iso); return [N / 2 + q[0] * px, N / 2 - q[1] * px, q[2]]; };
 
-  function tube(pts, radii, mu) {
-    const th = new Float32Array(N * N);
-    const P = pts.map(toPx);
-    for (let i = 1; i < P.length; i++) {
-      const a = P[i - 1], b = P[i];
-      const r = (Array.isArray(radii) ? radii[i] : radii) * px;
-      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - r - 1)), x1 = Math.min(N - 1, Math.ceil(Math.max(a[0], b[0]) + r + 1));
-      const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - r - 1)), y1 = Math.min(N - 1, Math.ceil(Math.max(a[1], b[1]) + r + 1));
-      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9;
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        let t = ((x + 0.5 - a[0]) * dx + (y + 0.5 - a[1]) * dy) / L2; t = Math.max(0, Math.min(1, t));
-        const ex = a[0] + t * dx - x - 0.5, ey = a[1] + t * dy - y - 0.5;
-        const d2 = ex * ex + ey * ey;
-        const rr = Math.max(r, 0.6);
-        if (d2 < rr * rr) {
-          const chord = 2 * Math.sqrt(rr * rr - d2) / px; // mm
-          const k = y * N + x; if (chord > th[k]) th[k] = chord;
+__e.TREE_FORMAT = TREE_FORMAT;
+__e.validateTree = validateTree;
+__e.loadTree = loadTree;
+__e.exportTree = exportTree;
+__e.treeFromVessels = treeFromVessels;
+return __e;
+})();
+__m["src/fluoro/phantom.js"] = (() => {
+const __e = {};
+// Analytic chest phantom: soft synthetic body, lungs, spine and heart shadow,
+// used behind mesh-only angiograms and to extend a CT beyond its field of view.
+// Every structure is a quadric, so the line integral along a ray is exact and
+// it rotates correctly with the C-arm. Dependency-free ES module.
+
+const MU_WATER = 0.019; // 1/mm, effective ~70 keV fluoro beam
+
+/**
+ * Build phantom parameters around a heart centre (LPS mm).
+ * opts.mode: 'chest' (body + lungs + spine + heart) or 'body' (body + spine only,
+ * used for the part of a ray outside a CT volume).
+ * opts.body: { center:[x,y], radii:[rx,ry] } to override the body ellipse.
+ */
+function chestPhantom(heart = [0, 0, 0], opts = {}) {
+  const [hx, hy, hz] = heart;
+  const bodyC = opts.body?.center || [hx - 25, hy + 35];
+  const bodyR = opts.body?.radii || [165, 112];
+  const spineC = [bodyC[0], bodyC[1] + bodyR[1] * 0.62, 0];
+  return {
+    mode: opts.mode || 'chest',
+    muWater: MU_WATER,
+    bodyC: [bodyC[0], bodyC[1], 0],
+    bodyR: [bodyR[0], bodyR[1], 1],
+    lungRC: [bodyC[0] - 78, bodyC[1] - 8, hz + 55],
+    lungRR: [62, 78, 125],
+    lungLC: [bodyC[0] + 80, bodyC[1] - 8, hz + 60],
+    lungLR: [58, 76, 120],
+    heartC: [hx, hy, hz],
+    heartR: [66, 56, 62],
+    spineC,
+    spineR: [17, 17, 1],
+    lungMu: -0.78 * MU_WATER,   // lung ≈ 0.22 × water
+    spineMu: 0.85 * MU_WATER,   // cortical/trabecular mix above water
+  };
+}
+
+// Ray/quadric chord helpers. Return [t0, t1] (t0 > t1 means empty).
+function ellipsoidInterval(c, r, o, d) {
+  const ox = (o[0] - c[0]) / r[0], oy = (o[1] - c[1]) / r[1], oz = (o[2] - c[2]) / r[2];
+  const dx = d[0] / r[0], dy = d[1] / r[1], dz = d[2] / r[2];
+  const a = dx * dx + dy * dy + dz * dz;
+  const b = ox * dx + oy * dy + oz * dz;
+  const cc = ox * ox + oy * oy + oz * oz - 1;
+  const disc = b * b - a * cc;
+  if (disc <= 0 || a < 1e-12) return [1, 0];
+  const s = Math.sqrt(disc);
+  return [(-b - s) / a, (-b + s) / a];
+}
+function cylinderInterval(c, r, o, d) {
+  // elliptic cylinder along S (z), infinite
+  const ox = (o[0] - c[0]) / r[0], oy = (o[1] - c[1]) / r[1];
+  const dx = d[0] / r[0], dy = d[1] / r[1];
+  const a = dx * dx + dy * dy;
+  const b = ox * dx + oy * dy;
+  const cc = ox * ox + oy * oy - 1;
+  if (a < 1e-12) return cc < 0 ? [-1e9, 1e9] : [1, 0];
+  const disc = b * b - a * cc;
+  if (disc <= 0) return [1, 0];
+  const s = Math.sqrt(disc);
+  return [(-b - s) / a, (-b + s) / a];
+}
+const ilen = (I, lo, hi) => Math.max(0, Math.min(I[1], hi) - Math.max(I[0], lo));
+const ioverlap = (A, B, lo, hi) =>
+  Math.max(0, Math.min(A[1], B[1], hi) - Math.max(A[0], B[0], lo));
+
+/**
+ * Line integral ∫μ dl of the phantom along o + t·d, t ∈ [0, tmax].
+ * If `exclude` = [b0, b1] is given, the part of the ray inside that interval
+ * is skipped (used when a CT volume covers it).
+ */
+function phantomLineIntegral(ph, o, d, tmax, exclude) {
+  const seg = (I) => {
+    const full = ilen(I, 0, tmax);
+    return exclude ? full - ioverlap(I, exclude, 0, tmax) : full;
+  };
+  const segOv = (A, B) => {
+    const full = ioverlap(A, B, 0, tmax);
+    if (!exclude) return full;
+    const lo = Math.max(A[0], B[0]), hi = Math.min(A[1], B[1]);
+    return full - ioverlap([lo, hi], exclude, 0, tmax);
+  };
+  const body = cylinderInterval(ph.bodyC, ph.bodyR, o, d);
+  let L = ph.muWater * seg(body);
+  L += ph.spineMu * seg(cylinderInterval(ph.spineC, ph.spineR, o, d));
+  if (ph.mode === 'chest') {
+    const heart = ellipsoidInterval(ph.heartC, ph.heartR, o, d);
+    const lr = ellipsoidInterval(ph.lungRC, ph.lungRR, o, d);
+    const ll = ellipsoidInterval(ph.lungLC, ph.lungLR, o, d);
+    L += ph.lungMu * (seg(lr) - segOv(lr, heart) + seg(ll) - segOv(ll, heart));
+  }
+  return L;
+}
+
+/** GLSL source of the same integral (WebGL2 / GLSL ES 3.00). */
+const PHANTOM_GLSL = /* glsl */ `
+uniform vec3 uPhBodyC, uPhBodyR, uPhSpineC, uPhSpineR;
+uniform vec3 uPhLungRC, uPhLungRR, uPhLungLC, uPhLungLR, uPhHeartC, uPhHeartR;
+uniform float uPhMuWater, uPhLungMu, uPhSpineMu;
+uniform int uPhMode; // 0 none, 1 chest, 2 body+spine
+vec2 phEll(vec3 c, vec3 r, vec3 o, vec3 d) {
+  vec3 oo = (o - c) / r, dd = d / r;
+  float a = dot(dd, dd), b = dot(oo, dd), cc = dot(oo, oo) - 1.0;
+  float disc = b * b - a * cc;
+  if (disc <= 0.0) return vec2(1.0, 0.0);
+  float s = sqrt(disc);
+  return vec2((-b - s) / a, (-b + s) / a);
+}
+vec2 phCyl(vec3 c, vec3 r, vec3 o, vec3 d) {
+  vec2 oo = (o.xy - c.xy) / r.xy, dd = d.xy / r.xy;
+  float a = dot(dd, dd), b = dot(oo, dd), cc = dot(oo, oo) - 1.0;
+  if (a < 1e-12) return cc < 0.0 ? vec2(-1e9, 1e9) : vec2(1.0, 0.0);
+  float disc = b * b - a * cc;
+  if (disc <= 0.0) return vec2(1.0, 0.0);
+  float s = sqrt(disc);
+  return vec2((-b - s) / a, (-b + s) / a);
+}
+float phLen(vec2 I, float tmax, vec2 ex) {
+  float full = max(0.0, min(I.y, tmax) - max(I.x, 0.0));
+  float ov = max(0.0, min(min(I.y, ex.y), tmax) - max(max(I.x, ex.x), 0.0));
+  return full - ov;
+}
+vec2 phAnd(vec2 A, vec2 B) { return vec2(max(A.x, B.x), min(A.y, B.y)); }
+// ex = excluded interval (vec2(1,0) for none)
+float phantomIntegral(vec3 o, vec3 d, float tmax, vec2 ex) {
+  if (uPhMode == 0) return 0.0;
+  float L = uPhMuWater * phLen(phCyl(uPhBodyC, uPhBodyR, o, d), tmax, ex);
+  L += uPhSpineMu * phLen(phCyl(uPhSpineC, uPhSpineR, o, d), tmax, ex);
+  if (uPhMode == 1) {
+    vec2 h = phEll(uPhHeartC, uPhHeartR, o, d);
+    vec2 lr = phEll(uPhLungRC, uPhLungRR, o, d);
+    vec2 ll = phEll(uPhLungLC, uPhLungLR, o, d);
+    L += uPhLungMu * (phLen(lr, tmax, ex) - phLen(phAnd(lr, h), tmax, ex)
+                    + phLen(ll, tmax, ex) - phLen(phAnd(ll, h), tmax, ex));
+  }
+  return L;
+}
+// density at a point (for padding voxels outside the CT reconstruction circle)
+float phantomMuAt(vec3 p) {
+  if (uPhMode == 0) return 0.0;
+  vec2 q = (p.xy - uPhBodyC.xy) / uPhBodyR.xy;
+  return dot(q, q) < 1.0 ? uPhMuWater : 0.0;
+}
+`;
+
+/** Upload phantom uniforms. `ph` may be null (no background). */
+function setPhantomUniforms(gl, prog, ph) {
+  const loc = (n) => gl.getUniformLocation(prog, n);
+  gl.uniform1i(loc('uPhMode'), !ph ? 0 : ph.mode === 'chest' ? 1 : 2);
+  if (!ph) return;
+  for (const [u, k] of [
+    ['uPhBodyC', 'bodyC'], ['uPhBodyR', 'bodyR'], ['uPhSpineC', 'spineC'], ['uPhSpineR', 'spineR'],
+    ['uPhLungRC', 'lungRC'], ['uPhLungRR', 'lungRR'], ['uPhLungLC', 'lungLC'], ['uPhLungLR', 'lungLR'],
+    ['uPhHeartC', 'heartC'], ['uPhHeartR', 'heartR'],
+  ]) gl.uniform3fv(loc(u), ph[k]);
+  gl.uniform1f(loc('uPhMuWater'), ph.muWater);
+  gl.uniform1f(loc('uPhLungMu'), ph.lungMu);
+  gl.uniform1f(loc('uPhSpineMu'), ph.spineMu);
+}
+
+function phantomMuAt(ph, p) {
+  if (!ph) return 0;
+  const qx = (p[0] - ph.bodyC[0]) / ph.bodyR[0], qy = (p[1] - ph.bodyC[1]) / ph.bodyR[1];
+  return qx * qx + qy * qy < 1 ? ph.muWater : 0;
+}
+
+
+__e.MU_WATER = MU_WATER;
+__e.chestPhantom = chestPhantom;
+__e.phantomLineIntegral = phantomLineIntegral;
+__e.PHANTOM_GLSL = PHANTOM_GLSL;
+__e.setPhantomUniforms = setPhantomUniforms;
+__e.phantomMuAt = phantomMuAt;
+return __e;
+})();
+__m["src/fluoro/volume.js"] = (() => {
+const __e = {};
+// CT volume container and helpers. Dependency-free ES module.
+//
+// A volume is a plain object:
+//   { dims:[nx,ny,nz], spacing:[sx,sy,sz], origin:[x,y,z],
+//     direction:[9]  (row-major 3×3; COLUMNS are the i, j, k axes in LPS),
+//     data: TypedArray (x fastest), unit?: 'HU' }
+// World (LPS mm) = origin + direction · (spacing ⊙ index).
+
+const { MU_WATER } = __m["src/fluoro/phantom.js"];
+
+const IDENTITY3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+function makeVolume(dims, spacing, origin, direction = IDENTITY3, data) {
+  const n = dims[0] * dims[1] * dims[2];
+  return { dims: dims.slice(), spacing: spacing.slice(), origin: origin.slice(), direction: direction.slice(), data: data || new Int16Array(n), unit: 'HU' };
+}
+
+function inv3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-12) throw new Error('singular direction matrix');
+  const s = 1 / det;
+  return [A * s, -(b * i - c * h) * s, (b * f - c * e) * s,
+    B * s, (a * i - c * g) * s, -(a * f - c * d) * s,
+    C * s, -(a * h - b * g) * s, (a * e - b * d) * s];
+}
+
+/** Row-major 3×4 affine maps: index→world and world→index. */
+function volumeAffine(vol) {
+  const D = vol.direction, s = vol.spacing, o = vol.origin;
+  const M = [D[0] * s[0], D[1] * s[1], D[2] * s[2], D[3] * s[0], D[4] * s[1], D[5] * s[2], D[6] * s[0], D[7] * s[1], D[8] * s[2]];
+  const Mi = inv3(M);
+  const t = [-(Mi[0] * o[0] + Mi[1] * o[1] + Mi[2] * o[2]), -(Mi[3] * o[0] + Mi[4] * o[1] + Mi[5] * o[2]), -(Mi[6] * o[0] + Mi[7] * o[1] + Mi[8] * o[2])];
+  return {
+    i2w: [M[0], M[1], M[2], o[0], M[3], M[4], M[5], o[1], M[6], M[7], M[8], o[2]],
+    w2i: [Mi[0], Mi[1], Mi[2], t[0], Mi[3], Mi[4], Mi[5], t[1], Mi[6], Mi[7], Mi[8], t[2]],
+  };
+}
+const applyAffine = (A, p) => [
+  A[0] * p[0] + A[1] * p[1] + A[2] * p[2] + A[3],
+  A[4] * p[0] + A[5] * p[1] + A[6] * p[2] + A[7],
+  A[8] * p[0] + A[9] * p[1] + A[10] * p[2] + A[11],
+];
+
+/**
+ * World (LPS) → normalised texture coords, as a column-major mat4 for WebGL
+ * (tex = (index + 0.5) / dims).
+ */
+function worldToTexMat4(vol) {
+  const { w2i } = volumeAffine(vol);
+  const [nx, ny, nz] = vol.dims;
+  const r = [1 / nx, 1 / ny, 1 / nz];
+  const m = new Float32Array(16);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      let v = w2i[row * 4 + col] * r[row];
+      if (col === 3) v += 0.5 * r[row];
+      m[col * 4 + row] = v;
+    }
+  }
+  m[15] = 1;
+  return m;
+}
+
+/** World-space corners and centre of the voxel-centre box. */
+function volumeBounds(vol) {
+  const { i2w } = volumeAffine(vol);
+  const [nx, ny, nz] = vol.dims;
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const i of [-0.5, nx - 0.5]) for (const j of [-0.5, ny - 0.5]) for (const k of [-0.5, nz - 0.5]) {
+    const p = applyAffine(i2w, [i, j, k]);
+    for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], p[a]); max[a] = Math.max(max[a], p[a]); }
+  }
+  return { min, max, center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] };
+}
+
+/** Trilinear sample at continuous index (i,j,k); outside → `outside`. */
+function sampleTrilinear(vol, i, j, k, outside = -1024) {
+  const [nx, ny, nz] = vol.dims;
+  if (i < -0.5 || j < -0.5 || k < -0.5 || i > nx - 0.5 || j > ny - 0.5 || k > nz - 0.5) return outside;
+  i = Math.min(Math.max(i, 0), nx - 1); j = Math.min(Math.max(j, 0), ny - 1); k = Math.min(Math.max(k, 0), nz - 1);
+  const i0 = Math.min(Math.floor(i), nx - 2 < 0 ? 0 : nx - 2), j0 = Math.min(Math.floor(j), ny - 2 < 0 ? 0 : ny - 2), k0 = Math.min(Math.floor(k), nz - 2 < 0 ? 0 : nz - 2);
+  const fi = nx > 1 ? i - i0 : 0, fj = ny > 1 ? j - j0 : 0, fk = nz > 1 ? k - k0 : 0;
+  const i1 = Math.min(i0 + 1, nx - 1), j1 = Math.min(j0 + 1, ny - 1), k1 = Math.min(k0 + 1, nz - 1);
+  const d = vol.data, sx = nx, sxy = nx * ny;
+  const v = (a, b, c) => d[a + b * sx + c * sxy];
+  const c00 = v(i0, j0, k0) * (1 - fi) + v(i1, j0, k0) * fi;
+  const c10 = v(i0, j1, k0) * (1 - fi) + v(i1, j1, k0) * fi;
+  const c01 = v(i0, j0, k1) * (1 - fi) + v(i1, j0, k1) * fi;
+  const c11 = v(i0, j1, k1) * (1 - fi) + v(i1, j1, k1) * fi;
+  return (c00 * (1 - fj) + c10 * fj) * (1 - fk) + (c01 * (1 - fj) + c11 * fj) * fk;
+}
+
+/** Default virtual-contrast model. */
+const DEFAULT_CONTRAST = Object.freeze({
+  muWater: MU_WATER,
+  iodineMu: 0.35,      // 1/mm inside the lumen (slider)
+  clampLo: 150,        // HU: contrast-enhanced blood in chambers/aorta …
+  clampHi: 650,        // … between these is clamped to soft tissue
+  softTissueHU: 40,
+  paddingHU: -1500,    // below this = outside the reconstruction FOV
+});
+
+/** HU → μ (1/mm), linear, water ≈ 0.019, air 0, with blood clamp (calcium kept). */
+function huToMu(hu, c = DEFAULT_CONTRAST) {
+  if (hu > c.clampLo && hu < c.clampHi) hu = c.softTissueHU;
+  return Math.max(0, c.muWater * (1 + hu / 1000));
+}
+
+/** Box-average downsample by integer factors. */
+function downsampleVolume(vol, fx, fy = fx, fz = 1) {
+  const [nx, ny, nz] = vol.dims;
+  const mx = Math.floor(nx / fx), my = Math.floor(ny / fy), mz = Math.floor(nz / fz);
+  const out = new (vol.data.constructor)(mx * my * mz);
+  const inv = 1 / (fx * fy * fz);
+  for (let k = 0; k < mz; k++) for (let j = 0; j < my; j++) for (let i = 0; i < mx; i++) {
+    let s = 0;
+    for (let c = 0; c < fz; c++) for (let b = 0; b < fy; b++) {
+      const base = (i * fx) + (j * fy + b) * nx + (k * fz + c) * nx * ny;
+      for (let a = 0; a < fx; a++) s += vol.data[base + a];
+    }
+    out[i + j * mx + k * mx * my] = s * inv;
+  }
+  const D = vol.direction;
+  // new voxel (0,0,0) centre sits at old index ((f-1)/2)
+  const off = [(fx - 1) / 2 * vol.spacing[0], (fy - 1) / 2 * vol.spacing[1], (fz - 1) / 2 * vol.spacing[2]];
+  const origin = [0, 1, 2].map((r) => vol.origin[r] + D[r * 3] * off[0] + D[r * 3 + 1] * off[1] + D[r * 3 + 2] * off[2]);
+  return { ...vol, dims: [mx, my, mz], spacing: [vol.spacing[0] * fx, vol.spacing[1] * fy, vol.spacing[2] * fz], origin, data: out };
+}
+
+/** Pick integer in-plane/through-plane factors so voxel count ≤ maxVoxels. */
+function fitVolume(vol, maxVoxels = 48e6) {
+  let f = 1, fz = 1;
+  const n = () => Math.floor(vol.dims[0] / f) * Math.floor(vol.dims[1] / f) * Math.floor(vol.dims[2] / fz);
+  while (n() > maxVoxels) { if (f <= fz) f++; else fz++; }
+  return f === 1 && fz === 1 ? vol : downsampleVolume(vol, f, f, fz);
+}
+
+/**
+ * Rough body ellipse (LPS x/y centre and radii) from the middle axial slice,
+ * used to continue a synthetic body outside the CT field of view.
+ */
+function estimateBody(vol, threshold = -400) {
+  const [nx, ny, nz] = vol.dims;
+  const k = Math.floor(nz / 2);
+  const { i2w } = volumeAffine(vol);
+  let n = 0, sx = 0, sy = 0, minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+  for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) {
+    if (vol.data[i + j * nx + k * nx * ny] > threshold) {
+      const p = applyAffine(i2w, [i, j, k]);
+      n++; sx += p[0]; sy += p[1];
+      minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]);
+      miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]);
+    }
+  }
+  if (!n) return null;
+  return { center: [(minx + maxx) / 2, (miny + maxy) / 2], radii: [Math.max(40, (maxx - minx) / 2), Math.max(40, (maxy - miny) / 2)] };
+}
+
+/** Convert numbers to IEEE half floats (for R16F textures). */
+function toHalfFloat(src, scale = 1) {
+  const out = new Uint16Array(src.length);
+  const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+  for (let i = 0; i < src.length; i++) {
+    f32[0] = src[i] * scale;
+    const x = u32[0];
+    const sign = (x >>> 16) & 0x8000;
+    let e = ((x >>> 23) & 0xff) - 127 + 15;
+    let m = x & 0x7fffff;
+    if (e <= 0) { out[i] = sign; continue; }
+    if (e >= 31) { out[i] = sign | 0x7bff; continue; }
+    m += 0x1000; // round
+    if (m & 0x800000) { m = 0; e++; if (e >= 31) { out[i] = sign | 0x7bff; continue; } }
+    out[i] = sign | (e << 10) | (m >>> 13);
+  }
+  return out;
+}
+
+
+__e.IDENTITY3 = IDENTITY3;
+__e.makeVolume = makeVolume;
+__e.volumeAffine = volumeAffine;
+__e.applyAffine = applyAffine;
+__e.worldToTexMat4 = worldToTexMat4;
+__e.volumeBounds = volumeBounds;
+__e.sampleTrilinear = sampleTrilinear;
+__e.DEFAULT_CONTRAST = DEFAULT_CONTRAST;
+__e.huToMu = huToMu;
+__e.downsampleVolume = downsampleVolume;
+__e.fitVolume = fitVolume;
+__e.estimateBody = estimateBody;
+__e.toHalfFloat = toHalfFloat;
+return __e;
+})();
+__m["src/fluoro/render-params.js"] = (() => {
+const __e = {};
+// Shared render parameters for the GPU and CPU paths.
+const { DEFAULT_GEOMETRY } = __m["src/fluoro/geometry.js"];
+const { DEFAULT_CONTRAST } = __m["src/fluoro/volume.js"];
+
+const DEFAULT_RENDER = Object.freeze({
+  ...DEFAULT_GEOMETRY,
+  ...DEFAULT_CONTRAST,
+  alpha: 0, beta: 0,
+  iso: [0, 0, 0],
+  width: 512, height: 512,
+  // display (log window on the line integral L = −ln I): vessels dark, lungs pale
+  windowLo: 1.0,
+  windowHi: 7.2,
+  gamma: 1.15,
+  sharpen: 0.7,       // unsharp-mask strength on L
+  noise: 0.018,       // quantum-noise amplitude (× √signal)
+  seed: 1,
+  body: true,         // synthetic body / lung / spine / heart shadow
+  stepMM: 0,          // CT ray-march step; 0 = auto (≈ 0.7 × smallest voxel)
+  maskStepMM: 0,      // lumen-mask step; 0 = auto
+});
+
+function resolveParams(p = {}) {
+  const q = { ...DEFAULT_RENDER, ...p };
+  if (p.width && !p.height) q.height = p.width; // square unless told otherwise
+  return q;
+}
+
+/** Grey level 0..1 from line integral (shared by GPU/CPU). */
+function windowLevel(L, p) {
+  const x = 1 - (L - p.windowLo) / (p.windowHi - p.windowLo);
+  return Math.pow(Math.min(1, Math.max(0, x)), p.gamma);
+}
+
+
+__e.DEFAULT_RENDER = DEFAULT_RENDER;
+__e.resolveParams = resolveParams;
+__e.windowLevel = windowLevel;
+return __e;
+})();
+__m["src/fluoro/cpuRender.js"] = (() => {
+const __e = {};
+// CPU reference renderer: identical physics to the WebGL2 path, used as the
+// fallback (inside a worker, 256×256) and by the node tests. Dependency-free.
+
+const { carmBasis, pixelRay } = __m["src/fluoro/geometry.js"];
+const { chestPhantom, phantomLineIntegral, phantomMuAt } = __m["src/fluoro/phantom.js"];
+const { volumeAffine, applyAffine, sampleTrilinear, huToMu, estimateBody } = __m["src/fluoro/volume.js"];
+const { resolveParams, windowLevel } = __m["src/fluoro/render-params.js"];
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * Per-pixel path length (mm) through a closed mesh: Σ(back-face distance) −
+ * Σ(front-face distance) along each source→pixel ray, i.e. what the GPU does
+ * with additive blending. Rows are top-to-bottom (canvas order).
+ */
+function meshThickness(tris, b) {
+  const W = b.width, H = b.height;
+  const out = new Float32Array(W * H);
+  const S = b.source;
+  const proj = (p) => {
+    const r = sub(p, S);
+    const z = dot(r, b.d), k = b.sid / z;
+    return [(dot(r, b.u) * k / b.detW + 0.5) * W, (0.5 - dot(r, b.v) * k / b.detH) * H, z];
+  };
+  for (let t = 0; t < tris.length; t += 9) {
+    const A = [tris[t], tris[t + 1], tris[t + 2]], B = [tris[t + 3], tris[t + 4], tris[t + 5]], C = [tris[t + 6], tris[t + 7], tris[t + 8]];
+    const n = cross(sub(B, A), sub(C, A));
+    const pa = proj(A), pb = proj(B), pc = proj(C);
+    if (pa[2] <= 0 || pb[2] <= 0 || pc[2] <= 0) continue;
+    const area = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+    if (area === 0) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(pa[0], pb[0], pc[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(pa[0], pb[0], pc[0])));
+    const y0 = Math.max(0, Math.floor(Math.min(pa[1], pb[1], pc[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(pa[1], pb[1], pc[1])));
+    const nA = dot(n, sub(A, S));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const w0 = ((pb[0] - px) * (pc[1] - py) - (pb[1] - py) * (pc[0] - px)) / area;
+      const w1 = ((pc[0] - px) * (pa[1] - py) - (pc[1] - py) * (pa[0] - px)) / area;
+      const w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      const ray = pixelRay(b, px, py);
+      const dn = dot(n, ray.dir);
+      if (dn === 0) continue;
+      const dist = nA / dn; // distance from source to the triangle along the ray
+      out[x + y * W] += dn > 0 ? dist : -dist; // leaving (+) / entering (−)
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.abs(out[i]);
+  return out;
+}
+
+// intersect ray with index-space box [-0.5, n-0.5]^3 → [t0,t1] in mm
+function boxInterval(w2i, dims, o, d) {
+  const oi = applyAffine(w2i, o);
+  const di = [w2i[0] * d[0] + w2i[1] * d[1] + w2i[2] * d[2], w2i[4] * d[0] + w2i[5] * d[1] + w2i[6] * d[2], w2i[8] * d[0] + w2i[9] * d[1] + w2i[10] * d[2]];
+  let t0 = -Infinity, t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    const lo = -0.5, hi = dims[a] - 0.5;
+    if (Math.abs(di[a]) < 1e-12) { if (oi[a] < lo || oi[a] > hi) return [1, 0, oi, di]; continue; }
+    let ta = (lo - oi[a]) / di[a], tb = (hi - oi[a]) / di[a];
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+  }
+  return [t0, t1, oi, di];
+}
+
+/** Prepare a CT scene (shared by GPU + CPU): affines, steps, body phantom. */
+function prepareVolumeScene(vol, mask) {
+  const A = volumeAffine(vol);
+  const body = estimateBody(vol);
+  return {
+    vol, mask,
+    w2i: A.w2i,
+    maskW2i: mask ? volumeAffine(mask).w2i : null,
+    phantom: chestPhantom([0, 0, 0], { mode: 'body', body: body || undefined }),
+    step: 0.7 * Math.min(...vol.spacing),
+    maskStep: mask ? 0.5 * Math.min(...mask.spacing) : 0,
+  };
+}
+
+/** Line integral image (Float32, rows top→bottom) for the current params. */
+function lineIntegralImage(scene, params) {
+  const p = resolveParams(params);
+  const b = carmBasis(p);
+  const W = b.width, H = b.height;
+  const L = new Float32Array(W * H);
+  let thick = null, ph = null;
+  if (scene.mesh) {
+    thick = meshThickness(scene.mesh, b);
+    ph = p.body ? chestPhantom(scene.heartCenter || p.iso) : null;
+  } else if (scene.vol) {
+    ph = p.body ? scene.phantom : null;
+  } else if (p.body) {
+    ph = chestPhantom(p.iso);
+  }
+  const step = p.stepMM || scene.step, mstep = p.maskStepMM || scene.maskStep;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ray = pixelRay(b, x + 0.5, y + 0.5);
+    let sum = 0;
+    if (scene.vol) {
+      const v = scene.vol;
+      const [t0, t1, oi, di] = boxInterval(scene.w2i, v.dims, ray.origin, ray.dir);
+      if (ph) sum += phantomLineIntegral(ph, ray.origin, ray.dir, ray.length, t1 > t0 ? [t0, t1] : undefined);
+      if (t1 > t0) {
+        for (let t = t0 + step * 0.5; t < t1; t += step) {
+          const hu = sampleTrilinear(v, oi[0] + di[0] * t, oi[1] + di[1] * t, oi[2] + di[2] * t);
+          if (hu < p.paddingHU) { if (ph) sum += phantomMuAt(ph, [ray.origin[0] + ray.dir[0] * t, ray.origin[1] + ray.dir[1] * t, ray.origin[2] + ray.dir[2] * t]) * step; }
+          else sum += huToMu(hu, p) * step;
         }
       }
+      if (scene.mask) {
+        const m = scene.mask;
+        const [m0, m1, mo, md] = boxInterval(scene.maskW2i, m.dims, ray.origin, ray.dir);
+        if (m1 > m0) {
+          for (let t = m0 + mstep * 0.5; t < m1; t += mstep) {
+            const f = sampleTrilinear(m, mo[0] + md[0] * t, mo[1] + md[1] * t, mo[2] + md[2] * t, 0) / 255;
+            if (f <= 0) continue;
+            const pt = [ray.origin[0] + ray.dir[0] * t, ray.origin[1] + ray.dir[1] * t, ray.origin[2] + ray.dir[2] * t];
+            const ii = applyAffine(scene.w2i, pt);
+            const hu = sampleTrilinear(v, ii[0], ii[1], ii[2]);
+            const muCT = hu < p.paddingHU ? 0 : huToMu(hu, p);
+            sum += f * (p.iodineMu - muCT) * mstep;
+          }
+        }
+      }
+    } else if (ph) {
+      sum += phantomLineIntegral(ph, ray.origin, ray.dir, ray.length);
     }
-    for (let k = 0; k < N * N; k++) if (th[k] > 0) img[k] *= Math.exp(-mu * th[k]);
+    if (thick) sum += (p.iodineMu - p.muWater) * thick[x + y * W];
+    L[x + y * W] = sum;
   }
+  return { L, thickness: thick, basis: b };
+}
 
-  // body background: spine column and heart shadow
-  const spine = [];
-  for (let y = -160; y <= 160; y += 4) spine.push([0, y, -100]);
-  tube(spine, 18, 0.012);
-  const H = env.anat.heart;
-  const hs = [];
-  for (let s = -0.1; s <= 1.0; s += 0.05) hs.push(V.add(H.B, V.mul(H.L, s * H.H)));
-  tube(hs, hs.map((_, i) => H.rAt(Math.min(1, Math.max(0, i * 0.05 - 0.1))) * 0.95 + 4), 0.0028);
+// small deterministic hash noise in [-1, 1]
+function hashNoise(x, y, seed) {
+  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h & 0xffff) / 0xffff) * 2 - 1;
+}
 
-  const tree = env.mode === 'tavr' ? 'aorta' : env.anat.segs[env.rootSeg].tree;
-  for (const id of env.anat.order) {
-    const s = env.anat.segs[id];
+/** Display post-process: unsharp mask on L, log window, quantum noise → RGBA bytes. */
+function postProcess(L, W, H, params) {
+  const p = resolveParams(params);
+  const out = new Uint8ClampedArray(W * H * 4);
+  const at = (x, y) => L[Math.min(W - 1, Math.max(0, x)) + Math.min(H - 1, Math.max(0, y)) * W];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = at(x, y);
+    const blur = (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1) + at(x - 1, y - 1) + at(x + 1, y + 1) + at(x - 1, y + 1) + at(x + 1, y - 1)) / 8;
+    const Ls = c + p.sharpen * (c - blur);
+    let g = windowLevel(Ls, p);
+    const n = (hashNoise(x, y, p.seed) + hashNoise(x + 7, y + 3, p.seed + 1)) * 0.5;
+    g += p.noise * Math.sqrt(Math.max(g, 0.02)) * n * 1.7;
+    const v = Math.round(Math.min(1, Math.max(0, g)) * 255);
+    const o = (x + y * W) * 4;
+    out[o] = v; out[o + 1] = v; out[o + 2] = v; out[o + 3] = 255;
+  }
+  return out;
+}
+
+/** One-shot CPU render → { rgba, L, width, height }. scene: { mesh?, heartCenter? } or prepareVolumeScene(). */
+function renderCPU(scene, params) {
+  const { L, basis } = lineIntegralImage(scene, params);
+  const rgba = postProcess(L, basis.width, basis.height, params);
+  return { rgba, L, width: basis.width, height: basis.height };
+}
+
+
+__e.meshThickness = meshThickness;
+__e.prepareVolumeScene = prepareVolumeScene;
+__e.lineIntegralImage = lineIntegralImage;
+__e.postProcess = postProcess;
+__e.renderCPU = renderCPU;
+return __e;
+})();
+__m["sim/core/vfluoro.js"] = (() => {
+const __e = {};
+// Wire-lab fluoro on the shared virtual-fluoro core (src/fluoro/).
+//
+// Background, once per C-arm view: the core's mesh path. Each vessel tree is a
+// closed tube mesh; meshThickness() gives the path length t through the lumen
+// per detector pixel; the analytic chest phantom (body, lungs, spine, heart
+// shadow) or a CT DRR supplies the rest of the line integral L = ∫μ dl.
+// Per step: the wire, its radiopaque tip and the guide catheter are projected
+// through the same cone beam and added to L as thin high-attenuation tubes, then
+// the core's postProcess() turns L into the monitor image (log window, unsharp
+// mask, quantum noise). All CPU, no WebGL needed.
+//
+// Roadmap: a contrast frame is held for the current C-arm position and laid over
+// the live image as a faint vessel map, as cath-lab roadmapping does. Moving the
+// C-arm invalidates it.
+const { carmBasis, projectPoint } = __m["src/fluoro/geometry.js"];
+const { chestPhantom } = __m["src/fluoro/phantom.js"];
+const { meshThickness, lineIntegralImage, postProcess, prepareVolumeScene } = __m["src/fluoro/cpuRender.js"];
+const { resolveParams } = __m["src/fluoro/render-params.js"];
+const { fitVolume } = __m["src/fluoro/volume.js"];
+const { V, frames, simToLps } = __m["sim/core/sim.js"];
+
+// attenuation used for the devices and calcium (1/mm, on top of what they displace)
+const DEVICE_MU = Object.freeze({ wire: 3.0, wireR: 0.18, tip: 6.0, tipR: 0.22, tipLen: 30, tipLenTavr: 8, cath: 0.45, cathR: 1.0, calcium: 0.06 });
+const AORTA_DILUTION = 0.28; // root-shot iodine level relative to a selective coronary shot
+const FOV_MM = Object.freeze({ coronary: 150, tavr: 190 }); // field across at the isocentre
+
+/** Capped tube with a radius per centreline point (LPS triangle soup, outward winding). */
+function tubeMeshVar(pts, radii, radial = 12, stride = 1) {
+  const P = [], R = [];
+  for (let i = 0; i < pts.length; i += stride) { P.push(pts[i]); R.push(Array.isArray(radii) ? radii[i] : radii); }
+  if ((pts.length - 1) % stride) { P.push(pts[pts.length - 1]); R.push(Array.isArray(radii) ? radii[radii.length - 1] : radii); }
+  const n = P.length;
+  if (n < 2) return new Float32Array(0);
+  const fr = frames(P);
+  const rings = P.map((p, i) => {
+    const ring = [];
+    for (let j = 0; j < radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      const d = V.add(V.mul(fr.N1[i], Math.cos(a)), V.mul(fr.N2[i], Math.sin(a)));
+      ring.push(V.add(p, V.mul(d, R[i])));
+    }
+    return ring;
+  });
+  const out = new Float32Array(((n - 1) * radial * 2 + radial * 2) * 9);
+  let o = 0;
+  const push = (a, b, c) => { out.set(a, o); out.set(b, o + 3); out.set(c, o + 6); o += 9; };
+  // (N1, N2, T) is right-handed, so (ring j, ring j+1, next ring j) faces outward
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < radial; j++) {
+    const jn = (j + 1) % radial;
+    const A = rings[i][j], B = rings[i][jn], C = rings[i + 1][j], D = rings[i + 1][jn];
+    push(A, B, C); push(B, D, C);
+  }
+  for (let j = 0; j < radial; j++) {
+    const jn = (j + 1) % radial;
+    push(P[0], rings[0][jn], rings[0][j]);
+    push(P[n - 1], rings[n - 1][j], rings[n - 1][jn]);
+  }
+  return out;
+}
+
+const concat = (list) => { const n = list.reduce((s, m) => s + m.length, 0); const out = new Float32Array(n); let o = 0; for (const m of list) { out.set(m, o); o += m.length; } return out; };
+
+/** Lumen meshes per tree (LPS), plus valve calcium for the aortic root. */
+function anatomyMeshes(anat) {
+  const byTree = {};
+  for (const id of anat.order) {
+    const s = anat.segs[id];
     if (id === 'LV') continue;
-    const own = s.tree === tree;
-    const level = own ? Math.max(contrast, roadmap) : roadmap * 0.5;
-    if (level <= 0.001) continue;
-    tube(s.pts, s.radius, (id === 'AO' ? 0.018 : 0.32) * level);
+    const pts = s.pts.map(simToLps);
+    const ao = s.tree === 'aorta';
+    (byTree[s.tree] ||= []).push(tubeMeshVar(pts, s.radius, ao ? 28 : 12, ao ? 2 : 1));
   }
-  // calcified valve (TAVR)
-  if (env.mode === 'tavr') {
-    const R = env.anat.root;
+  const meshes = {};
+  for (const [k, list] of Object.entries(byTree)) meshes[k] = concat(list);
+  if (anat.root && anat.segs.AO) { // ascending aorta and root: where coronary injections reflux
+    const A = anat.segs.AO, i0 = anat.root.ascIdx;
+    meshes.aortaRoot = tubeMeshVar(A.pts.slice(i0).map(simToLps), A.radius.slice(i0), 28, 2);
+  }
+  if (anat.root) {
+    const R = anat.root, calc = [];
     for (let k = 0; k < 18; k++) {
       const psi = k * 20 + 7 * Math.sin(k * 3.1);
       const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
-      tube([c, V.add(c, V.mul(R.a, 2.5))], 1.3, 0.35);
+      calc.push(tubeMeshVar([c, V.add(c, V.mul(R.a, 2.5))].map(simToLps), 1.3, 8));
+    }
+    meshes.calcium = concat(calc);
+  }
+  return meshes;
+}
+
+/** Core render parameters for the env's current view. */
+function viewParams(env, opts = {}) {
+  const size = opts.size || 384;
+  const fov = opts.fov || FOV_MM[env.mode] || 150;
+  const g = resolveParams({});
+  return resolveParams({
+    alpha: env.view.primary, beta: env.view.secondary,
+    iso: simToLps(env.iso), width: size, height: size,
+    detectorSize: fov * g.sid / g.sod, // fov mm at the isocentre fills the detector
+    noise: opts.noise ?? g.noise, seed: opts.seed ?? 1,
+  });
+}
+
+function heartCenterLps(anat) {
+  if (anat.heart) return simToLps(anat.heart.O);
+  let c = [0, 0, 0], n = 0;
+  for (const id of anat.order) for (const p of anat.segs[id].pts) { c = V.add(c, p); n++; }
+  return simToLps(V.mul(c, 1 / n));
+}
+
+/**
+ * Rasterise polylines (sim frame) as thin tubes through the cone beam:
+ * adds μ·chord to L (max over segments of one polyline, so joints do not double).
+ */
+function addPolylineToL(L, b, pts, radiusMm, mu) {
+  if (pts.length < 2) return;
+  const W = b.width, H = b.height;
+  const th = new Map();
+  const P = pts.map((p) => projectPoint(b, simToLps(p)));
+  const pxPerMmDet = W / b.detW;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], c = P[i];
+    if (a.depth <= 0 || c.depth <= 0) continue;
+    const mag = b.sid / ((a.depth + c.depth) / 2);
+    const rPx = radiusMm * mag * pxPerMmDet; // tube radius in pixels at its depth
+    const rr = Math.max(rPx, 0.75);          // draw at least ~1.5 px wide, keep ∫ by scaling
+    const keep = rPx / rr;
+    const x0 = Math.max(0, Math.floor(Math.min(a.px, c.px) - rr - 1)), x1 = Math.min(W - 1, Math.ceil(Math.max(a.px, c.px) + rr + 1));
+    const y0 = Math.max(0, Math.floor(Math.min(a.py, c.py) - rr - 1)), y1 = Math.min(H - 1, Math.ceil(Math.max(a.py, c.py) + rr + 1));
+    const dx = c.px - a.px, dy = c.py - a.py, L2 = dx * dx + dy * dy || 1e-9;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      let t = ((x + 0.5 - a.px) * dx + (y + 0.5 - a.py) * dy) / L2; t = Math.max(0, Math.min(1, t));
+      const ex = a.px + t * dx - x - 0.5, ey = a.py + t * dy - y - 0.5, d2 = ex * ex + ey * ey;
+      if (d2 >= rr * rr) continue;
+      const chordMm = (2 * Math.sqrt(rr * rr - d2) * keep) / (mag * pxPerMmDet);
+      const k = x + y * W;
+      if (!(th.get(k) >= chordMm)) th.set(k, chordMm);
     }
   }
-  tube(env.catheterPolyline(), 1.0, 0.5);
-  const w = env.wirePolyline();
-  tube(w, 0.22, 3.0);
-  const tipN = Math.min(w.length, env.mode === 'tavr' ? 8 : 30);
-  tube(w.slice(w.length - tipN), 0.3, 6.0);
+  for (const [k, t] of th) L[k] += mu * t;
+}
 
-  // detector look: lift blacks, noise, circular field
+/** Display grey (0..1) of the RGBA red channel. */
+const toGray = (rgba) => { const g = new Float32Array(rgba.length / 4); for (let i = 0; i < g.length; i++) g[i] = rgba[i * 4] / 255; return g; };
+
+/**
+ * Hold a roadmap: the vessel map of a full-contrast frame (contrast frame minus
+ * the same frame without contrast, no noise) for this exact C-arm view.
+ */
+function makeRoadmap(fluoro, env, opts = {}) {
+  const a = fluoro.frame(env, { ...opts, contrast: 1, hint: 0, devices: false, noise: 0 });
+  const b = fluoro.frame(env, { ...opts, contrast: 0, hint: 0, devices: false, noise: 0 });
+  const ga = toGray(a.rgba), gb = toGray(b.rgba);
+  const delta = new Float32Array(ga.length);
+  for (let i = 0; i < ga.length; i++) delta[i] = Math.max(0, gb[i] - ga[i]);
+  return { key: a.key, size: a.size, delta, view: { ...env.view }, target: env.target };
+}
+
+/** Darken the live frame by strength × held vessel map (in place). Returns false if the view no longer matches. */
+function applyRoadmap(frame, roadmap, strength = 0.45) {
+  if (!roadmap || roadmap.key !== frame.key || roadmap.size !== frame.size) return false;
+  const d = frame.rgba, m = roadmap.delta;
+  for (let i = 0; i < m.length; i++) {
+    if (m[i] <= 0) continue;
+    const v = Math.max(0, d[i * 4] - strength * m[i] * 255);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+  }
+  return true;
+}
+
+class LabFluoro {
+  constructor(anat, opts = {}) {
+    this.anat = anat;
+    this.size = opts.size || 384;
+    this.meshes = anatomyMeshes(anat);
+    this.heart = heartCenterLps(anat);
+    this.ct = null; this.ctId = 0;
+    this.bg = null;
+    this.stats = { backgrounds: 0, lastBackgroundMs: 0 };
+  }
+
+  /** Use a CT volume (core volume object, LPS) for the background DRR; null to go back to the phantom. */
+  setCT(vol, opts = {}) {
+    this.ct = vol ? prepareVolumeScene(fitVolume(vol, opts.maxVoxels || 8e6), null) : null;
+    this.ctId++; this.bg = null;
+  }
+
+  key(p) { return [p.alpha, p.beta, p.iso.map((x) => x.toFixed(2)).join(','), p.width, p.detectorSize.toFixed(2), this.ctId].join('|'); }
+
+  /** Line-integral layers for the current view (cached until the C-arm, size or CT changes). */
+  background(env, opts = {}) {
+    const p = viewParams(env, { size: opts.size || this.size, fov: opts.fov });
+    const key = this.key(p);
+    if (this.bg && this.bg.key === key) return this.bg;
+    const t0 = Date.now();
+    const b = carmBasis(p);
+    // body / CT: the core's line integral with no lumen (scene without mesh = phantom only)
+    let body;
+    if (this.ct) body = lineIntegralImage(this.ct, { ...p, body: true }).L;
+    else body = lineIntegralImage({ mesh: new Float32Array(0), heartCenter: this.heart }, { ...p, body: true }).L;
+    if (this.meshes.calcium) { const t = meshThickness(this.meshes.calcium, b); for (let i = 0; i < body.length; i++) body[i] += DEVICE_MU.calcium * t[i]; }
+    const trees = {};
+    for (const [k, m] of Object.entries(this.meshes)) if (k !== 'calcium') trees[k] = meshThickness(m, b);
+    this.bg = { key, params: p, basis: b, body, trees };
+    this.stats.backgrounds++; this.stats.lastBackgroundMs = Date.now() - t0;
+    return this.bg;
+  }
+
+  /**
+   * Iodine level per layer. Coronary shot: the engaged tree fills and a little
+   * refluxes into the aortic root. Root shot (TAVR): contrast mixes with aortic
+   * flow (diluted), and fills both coronary trees from the sinuses.
+   */
+  levels(env, contrast, hint = 0) {
+    const tavr = env.mode === 'tavr';
+    const own = tavr ? 'aorta' : this.anat.segs[env.rootSeg].tree;
+    const out = {};
+    for (const k of Object.keys(this.meshes)) {
+      if (k === 'calcium') continue;
+      let c;
+      if (k === 'aortaRoot') c = tavr ? 0 : 0.12 * contrast;
+      else if (k === 'aorta') c = tavr ? AORTA_DILUTION * contrast : 0;
+      else c = k === own ? contrast : tavr ? 0.4 * contrast : 0;
+      if (k !== 'aortaRoot') c = Math.max(c, hint * (k === own ? 1 : 0.5) * (k === 'aorta' ? AORTA_DILUTION : 1));
+      out[k] = c;
+    }
+    return out;
+  }
+
+  /**
+   * One monitor frame. opts: { contrast 0..1, hint 0..1 (faint drawn vessels), devices = true,
+   * noise, seed, size, fov } → { rgba, L, size, key, params }.
+   */
+  frame(env, opts = {}) {
+    const bg = this.background(env, opts);
+    const p = { ...bg.params, noise: opts.noise ?? bg.params.noise, seed: opts.seed ?? env.stepCount + 1 };
+    const L = Float32Array.from(bg.body);
+    const dmu = p.iodineMu - p.muWater;
+    const lv = this.levels(env, opts.contrast || 0, opts.hint || 0);
+    for (const [k, t] of Object.entries(bg.trees)) {
+      const c = lv[k] * dmu;
+      if (c > 0) for (let i = 0; i < L.length; i++) L[i] += c * t[i];
+    }
+    if (opts.devices !== false) {
+      addPolylineToL(L, bg.basis, env.catheterPolyline(), DEVICE_MU.cathR, DEVICE_MU.cath);
+      const w = env.wirePolyline();
+      addPolylineToL(L, bg.basis, w, DEVICE_MU.wireR, DEVICE_MU.wire);
+      const n = Math.min(w.length, env.mode === 'tavr' ? DEVICE_MU.tipLenTavr : DEVICE_MU.tipLen);
+      addPolylineToL(L, bg.basis, w.slice(w.length - n), DEVICE_MU.tipR, DEVICE_MU.tip);
+    }
+    const rgba = postProcess(L, p.width, p.height, p);
+    // key: C-arm view + size + CT + which tree is engaged (what a held roadmap must match)
+    const own = env.mode === 'tavr' ? 'aorta' : this.anat.segs[env.rootSeg].tree;
+    return { rgba, L, size: p.width, key: `${bg.key}|${own}`, params: p };
+  }
+}
+
+
+__e.DEVICE_MU = DEVICE_MU;
+__e.AORTA_DILUTION = AORTA_DILUTION;
+__e.FOV_MM = FOV_MM;
+__e.tubeMeshVar = tubeMeshVar;
+__e.anatomyMeshes = anatomyMeshes;
+__e.viewParams = viewParams;
+__e.addPolylineToL = addPolylineToL;
+__e.makeRoadmap = makeRoadmap;
+__e.applyRoadmap = applyRoadmap;
+__e.LabFluoro = LabFluoro;
+return __e;
+})();
+__m["sim/core/fluoro2d.js"] = (() => {
+const __e = {};
+// Software fluoro frame for the MCP server and tests (no WebGL): the wire lab's
+// virtual-fluoro scene (sim/core/vfluoro.js, built on src/fluoro/) as an 8-bit
+// grey image with the round detector field.
+const { LabFluoro, FOV_MM } = __m["sim/core/vfluoro.js"];
+
+const cache = new WeakMap();
+function labFluoroFor(anat, size) {
+  let f = cache.get(anat);
+  if (!f) { f = new LabFluoro(anat, { size }); cache.set(anat, f); }
+  return f;
+}
+
+/** opts: { size = 256, contrast 0..1, roadmap 0..1 (faint drawn vessels), fov } → { size, pixels, fov } */
+function renderFluoro(env, opts = {}) {
+  const N = opts.size || 256;
+  const fov = opts.fov || FOV_MM[env.mode] || 150;
+  const f = labFluoroFor(env.anat, N).frame(env, { size: N, fov, contrast: opts.contrast ?? 0, hint: opts.roadmap ?? 0 });
   const out = new Uint8ClampedArray(N * N);
-  let seed = (env.stepCount * 7919 + 13) >>> 0;
-  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) % 10000) / 10000; };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const k = y * N + x;
-    const rx = (x - N / 2) / (N / 2), ry = (y - N / 2) / (N / 2), rr = Math.hypot(rx, ry);
-    let v = 0.12 + 0.78 * img[k];
-    v *= 1 - 0.25 * rr * rr;
-    v += (rnd() - 0.5) * 0.06;
-    if (rr > 0.98) v = 0.02;
-    out[k] = Math.max(0, Math.min(255, v * 255));
+    const rr = Math.hypot((x + 0.5 - N / 2) / (N / 2), (y + 0.5 - N / 2) / (N / 2));
+    out[k] = rr > 0.98 ? 5 : f.rgba[k * 4] * (1 - 0.18 * rr * rr);
   }
   return { size: N, pixels: out, fov };
 }
 
+// Minimal grayscale PNG encoder (Node only; needs zlib).
+async function toPNG({ size, pixels }) {
+  const zlib = await import('node:zlib');
+  const raw = Buffer.alloc((size + 1) * size);
+  for (let y = 0; y < size; y++) { raw[y * (size + 1)] = 0; Buffer.from(pixels.buffer, pixels.byteOffset + y * size, size).copy(raw, y * (size + 1) + 1); }
+  const crcTable = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
+  const crc = (buf) => { let c = -1; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+  const chunk = (type, data) => {
+    const t = Buffer.from(type); const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(Buffer.concat([t, data])));
+    return Buffer.concat([len, t, data, c]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+
+__e.labFluoroFor = labFluoroFor;
+__e.renderFluoro = renderFluoro;
+__e.toPNG = toPNG;
+return __e;
+})();
+__m["src/fluoro/readers/gunzip.js"] = (() => {
+const __e = {};
+// gzip / zlib inflate via the platform DecompressionStream (browsers, Node ≥ 18).
+async function gunzip(bytes, format = 'gzip') {
+  if (typeof DecompressionStream === 'undefined') throw new Error('DecompressionStream not available: cannot read compressed data');
+  const ds = new DecompressionStream(format);
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+const isGzip = (u8) => u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+
+
+__e.gunzip = gunzip;
+__e.isGzip = isGzip;
+return __e;
+})();
+__m["src/fluoro/readers/nrrd.js"] = (() => {
+const __e = {};
+// NRRD reader (attached header; raw or gzip encoding; 3-D scalar). Output is LPS.
+const { gunzip } = __m["src/fluoro/readers/gunzip.js"];
+
+const TYPES = {
+  'signed char': Int8Array, 'int8': Int8Array, 'int8_t': Int8Array, 'char': Int8Array,
+  'uchar': Uint8Array, 'unsigned char': Uint8Array, 'uint8': Uint8Array, 'uint8_t': Uint8Array,
+  'short': Int16Array, 'short int': Int16Array, 'signed short': Int16Array, 'signed short int': Int16Array, 'int16': Int16Array, 'int16_t': Int16Array,
+  'ushort': Uint16Array, 'unsigned short': Uint16Array, 'unsigned short int': Uint16Array, 'uint16': Uint16Array, 'uint16_t': Uint16Array,
+  'int': Int32Array, 'signed int': Int32Array, 'int32': Int32Array, 'int32_t': Int32Array,
+  'uint': Uint32Array, 'unsigned int': Uint32Array, 'uint32': Uint32Array, 'uint32_t': Uint32Array,
+  'float': Float32Array, 'double': Float64Array,
+};
+
+const vecs = (s) => [...s.matchAll(/\(([^)]*)\)|none/g)].map((m) => (m[1] === undefined ? null : m[1].split(',').map(Number)));
+
+async function readNRRD(buffer) {
+  const u8 = new Uint8Array(buffer);
+  // header ends at first blank line
+  let end = -1;
+  for (let i = 0; i < Math.min(u8.length - 1, 1 << 20); i++) {
+    if (u8[i] === 10 && u8[i + 1] === 10) { end = i + 2; break; }
+    if (u8[i] === 10 && u8[i + 1] === 13 && u8[i + 2] === 10) { end = i + 3; break; }
+  }
+  if (end < 0) throw new Error('NRRD: header terminator not found');
+  const header = new TextDecoder().decode(u8.subarray(0, end));
+  if (!header.startsWith('NRRD')) throw new Error('not a NRRD file');
+  const f = {};
+  for (const line of header.split(/\r?\n/)) {
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(/^([^:]+):=?\s*(.*)$/);
+    if (m) f[m[1].trim().toLowerCase()] = m[2].trim();
+  }
+  if (f['data file'] || f['datafile']) throw new Error('NRRD: detached data files (.nhdr) are not supported; save as a single .nrrd');
+  const T = TYPES[(f.type || '').toLowerCase()];
+  if (!T) throw new Error(`NRRD: unsupported type "${f.type}"`);
+  const dim = +f.dimension;
+  const sizes = f.sizes.split(/\s+/).map(Number);
+  if (dim !== 3) throw new Error(`NRRD: expected a 3-D scalar volume, got dimension ${dim}`);
+  const enc = (f.encoding || 'raw').toLowerCase();
+  let body = u8.subarray(end);
+  if (enc === 'gzip' || enc === 'gz') body = await gunzip(body);
+  else if (enc !== 'raw') throw new Error(`NRRD: unsupported encoding "${enc}"`);
+  const n = sizes[0] * sizes[1] * sizes[2];
+  const bytes = n * T.BYTES_PER_ELEMENT;
+  if (body.length < bytes) throw new Error('NRRD: data shorter than header says');
+  const copy = body.slice(body.length - bytes); // skip any 'byte skip' prefix
+  if (T.BYTES_PER_ELEMENT > 1 && (f.endian || 'little') === 'big') {
+    const s = T.BYTES_PER_ELEMENT;
+    for (let i = 0; i < copy.length; i += s) copy.subarray(i, i + s).reverse();
+  }
+  const data = new T(copy.buffer, copy.byteOffset, n);
+
+  let dirs = f['space directions'] ? vecs(f['space directions']) : null;
+  let spacing, direction;
+  if (dirs && dirs.length === 3 && dirs.every(Boolean)) {
+    spacing = dirs.map((d) => Math.hypot(...d));
+    direction = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => dirs[c][r] / spacing[c]));
+  } else {
+    spacing = (f.spacings || '1 1 1').split(/\s+/).map(Number);
+    direction = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  }
+  let origin = f['space origin'] ? vecs(f['space origin'])[0] : [0, 0, 0];
+  const space = (f.space || 'left-posterior-superior').toLowerCase();
+  if (space === 'right-anterior-superior' || space === 'ras') {
+    origin = [-origin[0], -origin[1], origin[2]];
+    for (let c = 0; c < 3; c++) { direction[c] = -direction[c]; direction[3 + c] = -direction[3 + c]; }
+  } else if (!(space === 'left-posterior-superior' || space === 'lps')) {
+    throw new Error(`NRRD: unsupported space "${f.space}"`);
+  }
+  return { dims: sizes, spacing, origin, direction, data, unit: 'HU' };
+}
+
+/** Minimal NRRD writer (raw, little endian, LPS) — used by tests and export. */
+function writeNRRD(vol) {
+  const typeName = { Int16Array: 'short', Uint8Array: 'uchar', Float32Array: 'float', Int32Array: 'int', Uint16Array: 'ushort' }[vol.data.constructor.name];
+  const D = vol.direction, s = vol.spacing;
+  const col = (c) => `(${[0, 1, 2].map((r) => D[r * 3 + c] * s[c]).join(',')})`;
+  const head = `NRRD0004\ntype: ${typeName}\ndimension: 3\nspace: left-posterior-superior\nsizes: ${vol.dims.join(' ')}\nspace directions: ${col(0)} ${col(1)} ${col(2)}\nkinds: domain domain domain\nendian: little\nencoding: raw\nspace origin: (${vol.origin.join(',')})\n\n`;
+  const h = new TextEncoder().encode(head);
+  const d = new Uint8Array(vol.data.buffer, vol.data.byteOffset, vol.data.byteLength);
+  const out = new Uint8Array(h.length + d.length);
+  out.set(h); out.set(d, h.length);
+  return out.buffer;
+}
+
+
+__e.readNRRD = readNRRD;
+__e.writeNRRD = writeNRRD;
+return __e;
+})();
+__m["src/fluoro/readers/nifti.js"] = (() => {
+const __e = {};
+// NIfTI-1 reader (.nii, .nii.gz). NIfTI world is RAS; output is converted to LPS.
+const { gunzip, isGzip } = __m["src/fluoro/readers/gunzip.js"];
+
+const DT = { 2: Uint8Array, 4: Int16Array, 8: Int32Array, 16: Float32Array, 64: Float64Array, 256: Int8Array, 512: Uint16Array, 768: Uint32Array };
+
+async function readNIfTI(buffer) {
+  let u8 = new Uint8Array(buffer);
+  if (isGzip(u8)) u8 = await gunzip(u8);
+  let dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let le = true;
+  if (dv.getInt32(0, true) !== 348) { if (dv.getInt32(0, false) === 348) le = false; else throw new Error('not a NIfTI-1 file (NIfTI-2 is not supported)'); }
+  const i16 = (o) => dv.getInt16(o, le), f32 = (o) => dv.getFloat32(o, le);
+  const ndim = i16(40);
+  const dims = [i16(42), i16(44), i16(46)];
+  if (ndim < 3 || (ndim > 3 && i16(48) > 1)) throw new Error('NIfTI: expected a 3-D volume');
+  const datatype = i16(70);
+  const T = DT[datatype];
+  if (!T) throw new Error(`NIfTI: unsupported datatype ${datatype}`);
+  const pixdim = [f32(80), f32(84), f32(88)];
+  const voxOffset = Math.max(352, Math.round(f32(108)));
+  let slope = f32(112), inter = f32(116);
+  if (!slope) { slope = 1; inter = inter || 0; }
+  const qform = i16(252), sform = i16(254);
+  let A; // row-major 3×4, index → RAS
+  if (sform > 0) {
+    A = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) A.push(f32(280 + r * 16 + c * 4));
+  } else if (qform > 0) {
+    const b = f32(256), c = f32(260), d = f32(264);
+    const a = Math.sqrt(Math.max(0, 1 - (b * b + c * c + d * d)));
+    const qfac = f32(76) < 0 ? -1 : 1;
+    const R = [a * a + b * b - c * c - d * d, 2 * (b * c - a * d), 2 * (b * d + a * c),
+      2 * (b * c + a * d), a * a + c * c - b * b - d * d, 2 * (c * d - a * b),
+      2 * (b * d - a * c), 2 * (c * d + a * b), a * a + d * d - c * c - b * b];
+    const s = [pixdim[0], pixdim[1], pixdim[2] * qfac];
+    A = [R[0] * s[0], R[1] * s[1], R[2] * s[2], f32(268), R[3] * s[0], R[4] * s[1], R[5] * s[2], f32(272), R[6] * s[0], R[7] * s[1], R[8] * s[2], f32(276)];
+  } else {
+    A = [pixdim[0], 0, 0, 0, 0, pixdim[1], 0, 0, 0, 0, pixdim[2], 0];
+  }
+  // RAS → LPS: negate first two rows
+  for (let c = 0; c < 4; c++) { A[c] = -A[c]; A[4 + c] = -A[4 + c]; }
+  const spacing = [0, 1, 2].map((c) => Math.hypot(A[c], A[4 + c], A[8 + c]));
+  const direction = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => A[r * 4 + c] / spacing[c]));
+  const origin = [A[3], A[7], A[11]];
+  const n = dims[0] * dims[1] * dims[2];
+  const raw = u8.slice(voxOffset, voxOffset + n * T.BYTES_PER_ELEMENT);
+  if (!le && T.BYTES_PER_ELEMENT > 1) for (let i = 0; i < raw.length; i += T.BYTES_PER_ELEMENT) raw.subarray(i, i + T.BYTES_PER_ELEMENT).reverse();
+  let data = new T(raw.buffer, 0, n);
+  if (slope !== 1 || inter !== 0) {
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = data[i] * slope + inter;
+    data = out;
+  }
+  return { dims, spacing, origin, direction, data, unit: 'HU' };
+}
+
+
+__e.readNIfTI = readNIfTI;
+return __e;
+})();
+__m["src/fluoro/readers/dicom.js"] = (() => {
+const __e = {};
+// Minimal DICOM reader for UNCOMPRESSED CT series (Implicit/Explicit VR Little
+// Endian). Compressed transfer syntaxes (JPEG, JPEG-LS, J2K, RLE, deflate) are
+// rejected with a clear error. Output volume is in LPS (DICOM's native frame).
+
+const IMPLICIT_LE = '1.2.840.10008.1.2';
+const EXPLICIT_LE = '1.2.840.10008.1.2.1';
+const LONG_VR = new Set(['OB', 'OD', 'OF', 'OL', 'OW', 'SQ', 'UC', 'UR', 'UT', 'UN', 'OV', 'SV', 'UV']);
+const WANT = {
+  '00020010': 'transferSyntax', '00080060': 'modality', '0020000E': 'seriesUID',
+  '00200032': 'ipp', '00200037': 'iop', '00280010': 'rows', '00280011': 'cols',
+  '00280030': 'pixelSpacing', '00280100': 'bitsAllocated', '00280103': 'pixelRep',
+  '00281052': 'intercept', '00281053': 'slope', '00280002': 'samples', '00200013': 'instance',
+};
+const US_TAGS = new Set(['rows', 'cols', 'bitsAllocated', 'pixelRep', 'samples']);
+
+/** Parse one DICOM file → { meta, pixels: Uint8Array view } (pixels undefined if none). */
+function parseDICOM(buffer) {
+  const u8 = new Uint8Array(buffer);
+  const dv = new DataView(buffer);
+  let off = 0;
+  if (u8.length > 132 && u8[128] === 0x44 && u8[129] === 0x49 && u8[130] === 0x43 && u8[131] === 0x4d) off = 132;
+  const meta = {};
+  let explicit = true;
+  let switched = false;
+  const str = (o, l) => new TextDecoder().decode(u8.subarray(o, o + l)).replace(/[\0 ]+$/, '').trim();
+
+  function readElement(o, expl) {
+    const group = dv.getUint16(o, true), elem = dv.getUint16(o + 2, true);
+    let vr = null, len, hdr;
+    if (group === 0xfffe) return { group, elem, vr, len: dv.getUint32(o + 4, true), hdr: 8 };
+    if (expl || group === 0x0002) {
+      vr = String.fromCharCode(u8[o + 4], u8[o + 5]);
+      if (/^[A-Z]{2}$/.test(vr)) {
+        if (LONG_VR.has(vr)) { len = dv.getUint32(o + 8, true); hdr = 12; } else { len = dv.getUint16(o + 6, true); hdr = 8; }
+        return { group, elem, vr, len, hdr };
+      }
+    }
+    return { group, elem, vr: null, len: dv.getUint32(o + 4, true), hdr: 8 };
+  }
+  // skip an undefined-length sequence/item starting at o (content start)
+  function skipUndefined(o, expl) {
+    let depth = 1;
+    while (o < u8.length && depth > 0) {
+      const e = readElement(o, expl);
+      if (e.group === 0xfffe) {
+        if (e.elem === 0xe0dd || e.elem === 0xe00d) { depth--; o += 8; continue; }
+        // item start
+        o += 8;
+        if (e.len === 0xffffffff) depth++; else o += e.len;
+        continue;
+      }
+      o += e.hdr;
+      if (e.len === 0xffffffff) { depth++; } else o += e.len;
+    }
+    return o;
+  }
+
+  while (off + 8 <= u8.length) {
+    if (!switched && dv.getUint16(off, true) !== 0x0002 && meta.transferSyntax !== undefined) {
+      switched = true;
+      const ts = meta.transferSyntax;
+      if (ts === IMPLICIT_LE) explicit = false;
+      else if (ts === EXPLICIT_LE) explicit = true;
+      else throw new Error(`DICOM: compressed or unsupported transfer syntax ${ts}; export the series uncompressed`);
+    }
+    const e = readElement(off, explicit);
+    const tag = (e.group.toString(16).padStart(4, '0') + e.elem.toString(16).padStart(4, '0')).toUpperCase();
+    const vstart = off + e.hdr;
+    if (tag === '7FE00010') {
+      if (e.len === 0xffffffff) throw new Error('DICOM: encapsulated (compressed) pixel data is not supported');
+      return { meta, pixels: u8.subarray(vstart, vstart + e.len) };
+    }
+    if (e.len === 0xffffffff) { off = skipUndefined(vstart, explicit); continue; }
+    const key = WANT[tag];
+    if (key) {
+      if (US_TAGS.has(key)) meta[key] = dv.getUint16(vstart, true);
+      else {
+        const s = str(vstart, e.len);
+        meta[key] = ['ipp', 'iop', 'pixelSpacing', 'intercept', 'slope', 'instance'].includes(key) ? s.split('\\').map(Number) : s;
+      }
+    }
+    off = vstart + e.len;
+  }
+  return { meta, pixels: undefined };
+}
+
+/**
+ * Assemble a CT volume from DICOM files (ArrayBuffers). Uses the largest series.
+ */
+function readDICOMSeries(buffers) {
+  const slices = [];
+  for (const b of buffers) {
+    let p;
+    try { p = parseDICOM(b); } catch (err) { if (/transfer syntax|encapsulated/.test(err.message)) throw err; continue; }
+    if (p.pixels && p.meta.rows && p.meta.ipp && p.meta.iop) slices.push(p);
+  }
+  if (!slices.length) throw new Error('DICOM: no readable image slices found');
+  const bySeries = new Map();
+  for (const s of slices) {
+    const k = s.meta.seriesUID || 'default';
+    if (!bySeries.has(k)) bySeries.set(k, []);
+    bySeries.get(k).push(s);
+  }
+  const series = [...bySeries.values()].sort((a, b) => b.length - a.length)[0];
+  const m0 = series[0].meta;
+  const r = m0.iop.slice(0, 3), c = m0.iop.slice(3, 6);
+  const nrm = [r[1] * c[2] - r[2] * c[1], r[2] * c[0] - r[0] * c[2], r[0] * c[1] - r[1] * c[0]];
+  const pos = (s) => s.meta.ipp[0] * nrm[0] + s.meta.ipp[1] * nrm[1] + s.meta.ipp[2] * nrm[2];
+  series.sort((a, b) => pos(a) - pos(b));
+  const rows = m0.rows, cols = m0.cols, nz = series.length;
+  const gaps = [];
+  for (let i = 1; i < nz; i++) gaps.push(pos(series[i]) - pos(series[i - 1]));
+  gaps.sort((a, b) => a - b);
+  const dz = nz > 1 ? gaps[Math.floor(gaps.length / 2)] || 1 : 1;
+  const ps = m0.pixelSpacing || [1, 1]; // [row spacing, column spacing]
+  const n = rows * cols;
+  let data = new Int16Array(n * nz);
+  let useFloat = false;
+  for (let z = 0; z < nz; z++) {
+    const { meta, pixels } = series[z];
+    if ((meta.samples || 1) !== 1) throw new Error('DICOM: colour images are not supported');
+    const slope = meta.slope ? meta.slope[0] : 1, inter = meta.intercept ? meta.intercept[0] : 0;
+    const bits = meta.bitsAllocated || 16;
+    const src = bits === 16
+      ? (meta.pixelRep ? new Int16Array(pixels.slice().buffer, 0, n) : new Uint16Array(pixels.slice().buffer, 0, n))
+      : new Uint8Array(pixels.slice().buffer, 0, n);
+    for (let i = 0; i < n; i++) {
+      const v = src[i] * slope + inter;
+      if (!useFloat && (v < -32768 || v > 32767 || v !== Math.round(v))) {
+        useFloat = true;
+        const f = new Float32Array(n * nz); f.set(data); data = f;
+      }
+      data[z * n + i] = v;
+    }
+  }
+  return {
+    dims: [cols, rows, nz],
+    spacing: [ps[1], ps[0], Math.abs(dz)],
+    origin: series[0].meta.ipp.slice(0, 3),
+    direction: [r[0], c[0], nrm[0], r[1], c[1], nrm[1], r[2], c[2], nrm[2]],
+    data, unit: 'HU', modality: m0.modality,
+  };
+}
+
+/** Write one minimal Explicit-VR-LE CT slice (for tests; synthetic data only). */
+function writeDICOMSlice({ rows, cols, pixelSpacing, ipp, iop, pixels, seriesUID = '1.2.3.4', slope = 1, intercept = 0, implicit = false }) {
+  const parts = [];
+  const pre = new Uint8Array(132); pre.set([0x44, 0x49, 0x43, 0x4d], 128); parts.push(pre);
+  const el = (g, e, vr, bytes, forceExplicit) => {
+    const expl = forceExplicit || !implicit;
+    const long = LONG_VR.has(vr);
+    const h = new DataView(new ArrayBuffer(expl ? (long ? 12 : 8) : 8));
+    h.setUint16(0, g, true); h.setUint16(2, e, true);
+    if (expl) {
+      h.setUint8(4, vr.charCodeAt(0)); h.setUint8(5, vr.charCodeAt(1));
+      if (long) h.setUint32(8, bytes.length, true); else h.setUint16(6, bytes.length, true);
+    } else h.setUint32(4, bytes.length, true);
+    parts.push(new Uint8Array(h.buffer), bytes);
+  };
+  const s = (v) => { let t = String(v); if (t.length % 2) t += ' '; return new TextEncoder().encode(t); };
+  const us = (v) => new Uint8Array(new Uint16Array([v]).buffer);
+  el(0x0002, 0x0010, 'UI', s(implicit ? IMPLICIT_LE : EXPLICIT_LE), true);
+  el(0x0008, 0x0060, 'CS', s('CT'));
+  el(0x0020, 0x000e, 'UI', s(seriesUID));
+  el(0x0020, 0x0032, 'DS', s(ipp.join('\\')));
+  el(0x0020, 0x0037, 'DS', s(iop.join('\\')));
+  el(0x0028, 0x0002, 'US', us(1));
+  el(0x0028, 0x0010, 'US', us(rows));
+  el(0x0028, 0x0011, 'US', us(cols));
+  el(0x0028, 0x0030, 'DS', s(pixelSpacing.join('\\')));
+  el(0x0028, 0x0100, 'US', us(16));
+  el(0x0028, 0x0103, 'US', us(1));
+  el(0x0028, 0x1052, 'DS', s(intercept));
+  el(0x0028, 0x1053, 'DS', s(slope));
+  el(0x7fe0, 0x0010, 'OW', new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const out = new Uint8Array(total);
+  let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
+}
+
+
+__e.parseDICOM = parseDICOM;
+__e.readDICOMSeries = readDICOMSeries;
+__e.writeDICOMSlice = writeDICOMSlice;
+return __e;
+})();
+__m["src/fluoro/readers/index.js"] = (() => {
+const __e = {};
+// Load a CT volume from a set of files: one .nrrd, one .nii/.nii.gz, or a DICOM series.
+const { readNRRD } = __m["src/fluoro/readers/nrrd.js"];
+const { readNIfTI } = __m["src/fluoro/readers/nifti.js"];
+const { readDICOMSeries } = __m["src/fluoro/readers/dicom.js"];
+
+
+
+
+
+/** @param files Array of { name, arrayBuffer(): Promise<ArrayBuffer> } (e.g. File objects) */
+async function loadVolumeFromFiles(files) {
+  files = [...files];
+  const nrrd = files.find((f) => /\.nrrd$/i.test(f.name));
+  if (nrrd) return readNRRD(await nrrd.arrayBuffer());
+  const nii = files.find((f) => /\.nii(\.gz)?$/i.test(f.name));
+  if (nii) return readNIfTI(await nii.arrayBuffer());
+  const dcm = files.filter((f) => !/\.(txt|json|xml|jpg|png|DS_Store)$/i.test(f.name) && f.name !== 'DICOMDIR');
+  return readDICOMSeries(await Promise.all(dcm.map((f) => f.arrayBuffer())));
+}
+
+__e["readNRRD"] = __m["src/fluoro/readers/nrrd.js"]["readNRRD"];
+__e["writeNRRD"] = __m["src/fluoro/readers/nrrd.js"]["writeNRRD"];
+__e["readNIfTI"] = __m["src/fluoro/readers/nifti.js"]["readNIfTI"];
+__e["readDICOMSeries"] = __m["src/fluoro/readers/dicom.js"]["readDICOMSeries"];
+__e["parseDICOM"] = __m["src/fluoro/readers/dicom.js"]["parseDICOM"];
+__e["writeDICOMSlice"] = __m["src/fluoro/readers/dicom.js"]["writeDICOMSlice"];
+__e.loadVolumeFromFiles = loadVolumeFromFiles;
+return __e;
+})();
+__m["src/fluoro/mesh.js"] = (() => {
+const __e = {};
+// Triangle-mesh helpers: closed tubes, cylinder phantom, the built-in demo
+// coronary tree and a tiny STL reader. Meshes are flat Float32Array triangle
+// soups (9 floats per triangle) in LPS millimetres, outward (CCW) winding.
+// Dependency-free ES module.
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** Uniform Catmull–Rom resampling of a polyline (k samples per span). */
+function catmullRom(points, k = 8) {
+  if (points.length < 2) return points.slice();
+  const out = [];
+  const P = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    for (let s = 0; s < k; s++) {
+      const t = s / k, t2 = t * t, t3 = t2 * t;
+      const f = (j) => 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t +
+        (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+      out.push([f(0), f(1), f(2)]);
+    }
+  }
+  out.push(points[points.length - 1].slice());
+  return out;
+}
+
+/**
+ * Closed (capped) tube along a centreline with a linearly tapering radius.
+ * @returns {Float32Array} triangle soup, outward winding.
+ */
+function tubeMesh(centerline, r0, r1 = r0, radial = 12, opts = {}) {
+  const pts = opts.smooth === false ? centerline : catmullRom(centerline, opts.samples || 6);
+  const n = pts.length;
+  const T = pts.map((p, i) => norm(sub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])));
+  // parallel-transport frames
+  let a = Math.abs(T[0][0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let N = norm(cross(cross(T[0], a), T[0]));
+  const rings = [];
+  for (let i = 0; i < n; i++) {
+    const t = T[i];
+    N = norm(sub(N, [t[0] * dot(N, t), t[1] * dot(N, t), t[2] * dot(N, t)]));
+    const B = cross(t, N);
+    const r = r0 + (r1 - r0) * (n > 1 ? i / (n - 1) : 0);
+    const ring = [];
+    for (let j = 0; j < radial; j++) {
+      const th = (j / radial) * Math.PI * 2, c = Math.cos(th) * r, s = Math.sin(th) * r;
+      ring.push([pts[i][0] + c * N[0] + s * B[0], pts[i][1] + c * N[1] + s * B[1], pts[i][2] + c * N[2] + s * B[2]]);
+    }
+    rings.push(ring);
+  }
+  const tris = [];
+  const push = (p, q, r) => tris.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < radial; j++) {
+      const jn = (j + 1) % radial;
+      const A = rings[i][j], Bv = rings[i][jn], C = rings[i + 1][j], D = rings[i + 1][jn];
+      push(A, Bv, C);
+      push(Bv, D, C);
+    }
+  }
+  const c0 = pts[0], c1 = pts[n - 1];
+  for (let j = 0; j < radial; j++) {
+    const jn = (j + 1) % radial;
+    push(c0, rings[0][jn], rings[0][j]);
+    push(c1, rings[n - 1][j], rings[n - 1][jn]);
+  }
+  return new Float32Array(tris);
+}
+
+/** Straight capped cylinder from p0 to p1 (test phantom). */
+function cylinderMesh(p0, p1, r, radial = 256) {
+  return tubeMesh([p0, p1], r, r, radial, { smooth: false });
+}
+
+/** Concatenate triangle soups. */
+function mergeMeshes(list) {
+  const total = list.reduce((s, m) => s + m.length, 0);
+  const out = new Float32Array(total);
+  let o = 0;
+  for (const m of list) { out.set(m, o); o += m.length; }
+  return out;
+}
+
+/** Axis-aligned bounds { min, max, center, size }. */
+function meshBounds(tris) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < tris.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const v = tris[i + k];
+      if (v < min[k]) min[k] = v;
+      if (v > max[k]) max[k] = v;
+    }
+  }
+  return {
+    min, max,
+    center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
+    size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]],
+  };
+}
+
+/** Apply p' = f(p) to each vertex, returning a new array. */
+function mapVertices(tris, f) {
+  const out = new Float32Array(tris.length);
+  for (let i = 0; i < tris.length; i += 3) {
+    const p = f([tris[i], tris[i + 1], tris[i + 2]]);
+    out[i] = p[0]; out[i + 1] = p[1]; out[i + 2] = p[2];
+  }
+  return out;
+}
+
+/** Flip x and y (RAS ↔ LPS). Reflection count is 2, so winding is preserved. */
+const rasToLps = (tris) => mapVertices(tris, (p) => [-p[0], -p[1], p[2]]);
+
+/** Binary or ASCII STL → Float32Array triangle soup (file coordinates). */
+function parseSTLTriangles(buffer) {
+  const view = new DataView(buffer);
+  if (buffer.byteLength >= 84) {
+    const n = view.getUint32(80, true);
+    if (84 + n * 50 === buffer.byteLength) {
+      const out = new Float32Array(n * 9);
+      let off = 84;
+      for (let i = 0; i < n; i++) {
+        off += 12;
+        for (let k = 0; k < 9; k++) { out[i * 9 + k] = view.getFloat32(off, true); off += 4; }
+        off += 2;
+      }
+      return out;
+    }
+  }
+  const text = new TextDecoder().decode(buffer);
+  const v = [];
+  const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
+  let m;
+  while ((m = re.exec(text))) v.push(+m[1], +m[2], +m[3]);
+  return new Float32Array(v);
+}
+
+// ---------------------------------------------------------------------------
+// Built-in demo coronary tree. Same branching recipe and seed as
+// src/utils/demoTree.js (procedural, not patient data). Generated in the
+// viewer's "scene units" (x = L, y = S, z = A) and mapped to LPS mm.
+// ---------------------------------------------------------------------------
+const DEMO_TREE_MM_PER_UNIT = 6;
+
+function seeded(seed) {
+  let s = seed;
+  return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+}
+function branch(start, dir, segments, jitter, rng) {
+  const pts = [start.slice()];
+  const d = norm(dir);
+  for (let i = 0; i < segments; i++) {
+    const p = pts[pts.length - 1];
+    pts.push([
+      p[0] + d[0] * 0.8 + (rng() - 0.5) * jitter * 0.3,
+      p[1] + d[1] * 0.8 + (rng() - 0.5) * jitter * 0.15,
+      p[2] + d[2] * 0.8 + (rng() - 0.5) * jitter * 0.3,
+    ]);
+  }
+  return pts;
+}
+
+/**
+ * @returns {{ triangles: Float32Array, vessels: Array<{name, centerline, radius}> }}
+ *   LPS millimetres, centred near the origin. `vessels` lists every tube with
+ *   its centreline; the named main vessels are LM, LAD, LCx and RCA.
+ */
+function demoCoronaryTree(opts = {}) {
+  const k = opts.mmPerUnit || DEMO_TREE_MM_PER_UNIT;
+  const radial = opts.radial || 12;
+  const toLps = (p) => [p[0] * k, -p[2] * k, p[1] * k];
+  const rng = seeded(42);
+  const vessels = [];
+  const add = (name, pts, r0, r1) => vessels.push({ name, centerline: pts.map(toLps), r0: r0 * k, r1: r1 * k });
+
+  // Aortic root stub
+  add('Aorta', [[0, 6, 0], [0, 4.5, 0], [0, 3, 0]], 1.2, 0.9);
+  const lm = [[0, 3, 0], [0.8, 2.4, 0.3], [1.8, 2.0, 0.5], [2.8, 1.6, 0.4]];
+  add('LM', lm, 0.7, 0.55);
+  const base = lm[lm.length - 1];
+  const lad = branch(base, [0.3, -0.6, 0.5], 12, 0.7, rng);
+  add('LAD', lad, 0.45, 0.2);
+  for (let i = 3; i < lad.length; i += 3) {
+    if (i + 2 < lad.length) add(`D${i / 3}`, branch(lad[i], [0.5, -0.3, 0.3], 4, 0.5, rng), 0.2, 0.08);
+  }
+  const lcx = branch(base, [0.5, -0.3, -0.5], 10, 0.6, rng);
+  add('LCx', lcx, 0.4, 0.18);
+  for (let i = 3; i < lcx.length; i += 3) add(`OM${i / 3}`, branch(lcx[i], [0.3, -0.5, -0.2], 4, 0.4, rng), 0.18, 0.07);
+  const rca = branch([-0.3, 2.8, 0.2], [-0.5, -0.5, -0.4], 12, 0.6, rng);
+  add('RCA', rca, 0.45, 0.2);
+  for (let i = 4; i < rca.length; i += 4) add(`RV${i / 4}`, branch(rca[i], [-0.2, -0.5, -0.3], 3, 0.4, rng), 0.15, 0.06);
+  add('PDA', branch(rca[rca.length - 1], [0.3, -0.4, 0.4], 5, 0.5, rng), 0.2, 0.08);
+
+  const triangles = mergeMeshes(vessels.map((v) => tubeMesh(v.centerline, v.r0, v.r1, radial)));
+  return { triangles, vessels };
+}
+
+
+__e.catmullRom = catmullRom;
+__e.tubeMesh = tubeMesh;
+__e.cylinderMesh = cylinderMesh;
+__e.mergeMeshes = mergeMeshes;
+__e.meshBounds = meshBounds;
+__e.mapVertices = mapVertices;
+__e.rasToLps = rasToLps;
+__e.parseSTLTriangles = parseSTLTriangles;
+__e.DEMO_TREE_MM_PER_UNIT = DEMO_TREE_MM_PER_UNIT;
+__e.demoCoronaryTree = demoCoronaryTree;
+return __e;
+})();
+__m["src/fluoro/voxelize.js"] = (() => {
+const __e = {};
+// Voxelise a closed triangle mesh (LPS mm) into a lumen mask on a CT grid.
+// Scan-line winding-number fill along the grid's i axis with 2×2 sub-rows in
+// (j,k) and exact fractional coverage along i, so the mask is anti-aliased
+// (0..255). Unions of overlapping, consistently wound shells (e.g. a branching
+// tree built from separate tubes) fill correctly. Dependency-free ES module.
+
+const { volumeAffine, applyAffine } = __m["src/fluoro/volume.js"];
+
+/**
+ * @param {Float32Array} tris triangle soup, LPS mm
+ * @param {object} grid a volume (only dims/spacing/origin/direction are used)
+ * @param {object} [opts] { margin = 2 voxels, sub = 2 }
+ * @returns mask volume on a sub-box of the grid (same spacing/direction),
+ *   data Uint8Array 0..255, plus `offset` = [i0,j0,k0] of the sub-box in the grid.
+ */
+function voxelizeMesh(tris, grid, opts = {}) {
+  const margin = opts.margin ?? 2;
+  const sub = opts.sub ?? 2;
+  const { w2i, i2w } = volumeAffine(grid);
+  const nT = tris.length / 9;
+  const P = new Float64Array(tris.length);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < tris.length; v += 3) {
+    const p = applyAffine(w2i, [tris[v], tris[v + 1], tris[v + 2]]);
+    for (let a = 0; a < 3; a++) { P[v + a] = p[a]; lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+  }
+  const i0 = Math.max(0, Math.floor(lo[0]) - margin), i1 = Math.min(grid.dims[0] - 1, Math.ceil(hi[0]) + margin);
+  const j0 = Math.max(0, Math.floor(lo[1]) - margin), j1 = Math.min(grid.dims[1] - 1, Math.ceil(hi[1]) + margin);
+  const k0 = Math.max(0, Math.floor(lo[2]) - margin), k1 = Math.min(grid.dims[2] - 1, Math.ceil(hi[2]) + margin);
+  if (i1 < i0 || j1 < j0 || k1 < k0) return null;
+  const mx = i1 - i0 + 1, my = j1 - j0 + 1, mz = k1 - k0 + 1;
+
+  // Bin triangles by the (j,k) voxel cells their projection touches.
+  const bins = new Array(my * mz);
+  for (let t = 0; t < nT; t++) {
+    const b = t * 9;
+    const ja = Math.min(P[b + 1], P[b + 4], P[b + 7]), jb = Math.max(P[b + 1], P[b + 4], P[b + 7]);
+    const ka = Math.min(P[b + 2], P[b + 5], P[b + 8]), kb = Math.max(P[b + 2], P[b + 5], P[b + 8]);
+    const ca = Math.max(j0, Math.floor(ja + 0.5)), cb = Math.min(j1, Math.floor(jb + 0.5));
+    const da = Math.max(k0, Math.floor(ka + 0.5)), db = Math.min(k1, Math.floor(kb + 0.5));
+    for (let k = da; k <= db; k++) for (let j = ca; j <= cb; j++) {
+      const idx = (j - j0) + (k - k0) * my;
+      (bins[idx] || (bins[idx] = [])).push(t);
+    }
+  }
+
+  const acc = new Float32Array(mx * my * mz);
+  const w = 1 / (sub * sub);
+  const hits = [];
+  for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) {
+    const list = bins[(j - j0) + (k - k0) * my];
+    if (!list) continue;
+    for (let sk = 0; sk < sub; sk++) for (let sj = 0; sj < sub; sj++) {
+      // irrational-ish offsets avoid hitting shared edges exactly
+      const y = j - 0.5 + (sj + 0.5) / sub + 1.3e-4, z = k - 0.5 + (sk + 0.5) / sub + 2.7e-4;
+      hits.length = 0;
+      for (const t of list) {
+        const b = t * 9;
+        const ay = P[b + 1], az = P[b + 2], by = P[b + 4], bz = P[b + 5], cy = P[b + 7], cz = P[b + 8];
+        const d = (by - ay) * (cz - az) - (bz - az) * (cy - ay); // signed area in (y,z)
+        if (d === 0) continue;
+        const w0 = ((by - y) * (cz - z) - (bz - z) * (cy - y)) / d;
+        const w1 = ((cy - y) * (az - z) - (cz - z) * (ay - y)) / d;
+        const w2 = 1 - w0 - w1;
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        const x = w0 * P[b] + w1 * P[b + 3] + w2 * P[b + 6];
+        // normal x-component sign = sign(d): >0 → facing +i → leaving the solid
+        hits.push(x, d > 0 ? -1 : 1);
+      }
+      if (hits.length < 4) continue;
+      const order = [];
+      for (let h = 0; h < hits.length; h += 2) order.push(h);
+      order.sort((a, b) => hits[a] - hits[b]);
+      let wind = 0;
+      for (let q = 0; q < order.length - 1; q++) {
+        wind += hits[order[q] + 1];
+        if (wind === 0) continue;
+        const xa = hits[order[q]], xb = hits[order[q + 1]];
+        // fractional coverage of voxels [i-0.5, i+0.5]
+        const ia = Math.max(i0, Math.floor(xa + 0.5)), ib = Math.min(i1, Math.floor(xb + 0.5));
+        for (let i = ia; i <= ib; i++) {
+          const cov = Math.min(xb, i + 0.5) - Math.max(xa, i - 0.5);
+          if (cov > 0) acc[(i - i0) + (j - j0) * mx + (k - k0) * mx * my] += cov * w;
+        }
+      }
+    }
+  }
+  const data = new Uint8Array(acc.length);
+  for (let n = 0; n < acc.length; n++) data[n] = Math.min(255, Math.round(acc[n] * 255));
+  const origin = applyAffine(i2w, [i0, j0, k0]);
+  return { dims: [mx, my, mz], spacing: grid.spacing.slice(), origin, direction: grid.direction.slice(), data, offset: [i0, j0, k0], unit: 'mask' };
+}
+
+/** Count of filled voxel-equivalents (sum of mask / 255). */
+function maskVolumeVoxels(mask) {
+  let s = 0;
+  for (let n = 0; n < mask.data.length; n++) s += mask.data[n];
+  return s / 255;
+}
+
+/**
+ * Make an isotropic grid that encloses a mesh (for meshes without a CT),
+ * e.g. to build a synthetic CT around a vessel.
+ */
+function gridAround(tris, spacing, pad = 10) {
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let v = 0; v < tris.length; v += 3) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], tris[v + a]); hi[a] = Math.max(hi[a], tris[v + a]); }
+  lo = lo.map((x) => x - pad); hi = hi.map((x) => x + pad);
+  const dims = [0, 1, 2].map((a) => Math.ceil((hi[a] - lo[a]) / spacing) + 1);
+  return { dims, spacing: [spacing, spacing, spacing], origin: lo, direction: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+}
+
+
+__e.voxelizeMesh = voxelizeMesh;
+__e.maskVolumeVoxels = maskVolumeVoxels;
+__e.gridAround = gridAround;
+return __e;
+})();
+__m["src/fluoro/syntheticCT.js"] = (() => {
+const __e = {};
+// Synthetic contrast-CT chest phantom with coronary vessels (no patient data).
+// Used for tests and as the CT stand-in when a public sample cannot be
+// downloaded. Vessels are the built-in demo tree, so the "STL" and the CT
+// share one patient frame by construction.
+const { chestPhantom } = __m["src/fluoro/phantom.js"];
+const { demoCoronaryTree, meshBounds } = __m["src/fluoro/mesh.js"];
+const { voxelizeMesh } = __m["src/fluoro/voxelize.js"];
+const { makeVolume } = __m["src/fluoro/volume.js"];
+
+const inEll = (p, c, r) => {
+  const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2];
+  return x * x + y * y + z * z < 1;
+};
+const inCyl = (p, c, r) => {
+  const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1];
+  return x * x + y * y < 1;
+};
+
+/**
+ * @param {object} [o] { spacing = 1.25 mm, zHalf = 85 mm, vesselHU = 420, bloodHU = 350, tree }
+ * @returns {{ volume, mesh, vessels, heartCenter, calcium }}
+ */
+function syntheticCTPhantom(o = {}) {
+  const sp = o.spacing || 1.25;
+  const tree = o.tree || demoCoronaryTree();
+  const heart = meshBounds(tree.triangles).center;
+  heart[2] -= 8; // the tree sits on the upper heart; drop the cavity centre slightly
+  const ph = chestPhantom(heart);
+  const half = [ph.bodyR[0] + 6, ph.bodyR[1] + 6, o.zHalf || 85];
+  const origin = [ph.bodyC[0] - half[0], ph.bodyC[1] - half[1], heart[2] - half[2]];
+  const dims = [Math.ceil((2 * half[0]) / sp), Math.ceil((2 * half[1]) / sp), Math.ceil((2 * half[2]) / sp)];
+  const vol = makeVolume(dims, [sp, sp, sp], origin);
+  const [nx, ny, nz] = dims;
+  const chamberR = ph.heartR.map((r) => r * 0.62);
+  const aortaC = [heart[0] - 10, heart[1] + 10, 0];
+  const calcium = [heart[0] + 22, heart[1] - 30, heart[2] + 18];
+  const p = [0, 0, 0];
+  for (let k = 0; k < nz; k++) {
+    p[2] = origin[2] + k * sp;
+    for (let j = 0; j < ny; j++) {
+      p[1] = origin[1] + j * sp;
+      for (let i = 0; i < nx; i++) {
+        p[0] = origin[0] + i * sp;
+        let hu = -1000;
+        if (inCyl(p, ph.bodyC, ph.bodyR)) {
+          hu = inCyl(p, ph.bodyC, [ph.bodyR[0] - 14, ph.bodyR[1] - 14]) ? 40 : -90; // fat rim
+          const inHeart = inEll(p, ph.heartC, ph.heartR);
+          if (!inHeart && (inEll(p, ph.lungRC, ph.lungRR) || inEll(p, ph.lungLC, ph.lungLR))) hu = -820;
+          if (inHeart) hu = inEll(p, ph.heartC, chamberR) ? (o.bloodHU ?? 350) : 50;
+          if (p[2] > heart[2] + 20 && inCyl(p, aortaC, [14, 14])) hu = o.bloodHU ?? 350;
+          if (inCyl(p, ph.spineC, ph.spineR)) hu = 750;
+          const dc = Math.hypot(p[0] - calcium[0], p[1] - calcium[1], p[2] - calcium[2]);
+          if (dc < 2.5) hu = 950;
+        }
+        vol.data[i + j * nx + k * nx * ny] = hu;
+      }
+    }
+  }
+  // contrast-filled coronary lumen, as a CTA would show it
+  const m = voxelizeMesh(tree.triangles, vol, { margin: 1 });
+  if (m) {
+    const [i0, j0, k0] = m.offset;
+    for (let k = 0; k < m.dims[2]; k++) for (let j = 0; j < m.dims[1]; j++) for (let i = 0; i < m.dims[0]; i++) {
+      const f = m.data[i + j * m.dims[0] + k * m.dims[0] * m.dims[1]] / 255;
+      if (f > 0) {
+        const idx = (i + i0) + (j + j0) * nx + (k + k0) * nx * ny;
+        vol.data[idx] = Math.round(vol.data[idx] * (1 - f) + (o.vesselHU ?? 420) * f);
+      }
+    }
+  }
+  return { volume: vol, mesh: tree.triangles, vessels: tree.vessels, heartCenter: heart, calcium };
+}
+
+
+__e.syntheticCTPhantom = syntheticCTPhantom;
+return __e;
+})();
+const {SIM_VERSION, V, resample, frames, buildAnatomy, TARGETS, segLabel, parseView, viewName, simToLps, lpsToSim, carmBasis, project, viewQuality, bestView, fingerprint, WireEnv, replay, scriptedPolicy, runPolicy} = __m["sim/core/sim.js"];
+const {TREE_FORMAT, validateTree, loadTree, exportTree, treeFromVessels} = __m["sim/core/tree.js"];
+const {DEVICE_MU, AORTA_DILUTION, FOV_MM, tubeMeshVar, anatomyMeshes, viewParams, addPolylineToL, makeRoadmap, applyRoadmap, LabFluoro} = __m["sim/core/vfluoro.js"];
+const {labFluoroFor, renderFluoro} = __m["sim/core/fluoro2d.js"];
+const FluoroCore = { ...__m['src/fluoro/readers/index.js'], ...__m['src/fluoro/syntheticCT.js'] };
+const SAMPLE_TREE = {"format":"cathvision-centreline-tree/1","frame":"LPS","units":"mm","synthetic":true,"source":"Synthetic: src/fluoro demoCoronaryTree (procedural, seed 42), matches syntheticCTPhantom(). Not patient data.","segments":[{"id":"LM","name":"LM","parent":null,"attachIdx":null,"pts":[[0,0,18],[0.51,-0.2,17.59],[1.2,-0.49,17.02],[2.03,-0.82,16.35],[2.93,-1.18,15.64],[3.88,-1.51,14.97],[4.8,-1.8,14.4],[5.73,-2.06,13.93],[6.71,-2.31,13.51],[7.73,-2.55,13.13],[8.76,-2.76,12.76],[9.79,-2.91,12.39],[10.8,-3,12],[11.87,-3,11.57],[13.02,-2.91,11.11],[14.18,-2.78,10.65],[15.24,-2.62,10.22],[16.15,-2.49,9.86],[16.8,-2.4,9.6]],"radius":[4.2,4.15,4.1,4.05,4,3.95,3.9,3.85,3.8,3.75,3.7,3.65,3.6,3.55,3.5,3.45,3.4,3.35,3.3],"tree":"left"},{"id":"LAD","name":"LAD","parent":"LM","attachIdx":18,"pts":[[16.8,-2.4,9.6],[16.91,-2.75,9.23],[17.07,-3.25,8.72],[17.26,-3.83,8.11],[17.46,-4.44,7.45],[17.68,-5.04,6.79],[17.89,-5.57,6.17],[18.1,-6.01,5.59],[18.31,-6.43,5],[18.53,-6.82,4.41],[18.76,-7.22,3.82],[19.02,-7.62,3.24],[19.31,-8.05,2.65],[19.66,-8.51,2.08],[20.06,-8.98,1.51],[20.48,-9.46,0.95],[20.9,-9.95,0.38],[21.29,-10.45,-0.2],[21.64,-10.96,-0.78],[21.91,-11.49,-1.38],[22.14,-12.05,-2],[22.35,-12.61,-2.62],[22.55,-13.18,-3.25],[22.78,-13.72,-3.87],[23.05,-14.22,-4.47],[23.38,-14.69,-5.06],[23.76,-15.12,-5.64],[24.16,-15.54,-6.21],[24.57,-15.94,-6.78],[24.94,-16.35,-7.36],[25.28,-16.77,-7.94],[25.56,-17.2,-8.55],[25.81,-17.64,-9.16],[26.04,-18.07,-9.78],[26.26,-18.51,-10.39],[26.47,-18.96,-11],[26.68,-19.42,-11.58],[26.88,-19.89,-12.15],[27.06,-20.39,-12.69],[27.24,-20.89,-13.23],[27.43,-21.39,-13.76],[27.64,-21.87,-14.29],[27.9,-22.33,-14.83],[28.21,-22.74,-15.37],[28.56,-23.11,-15.91],[28.94,-23.47,-16.45],[29.33,-23.84,-17],[29.71,-24.23,-17.55],[30.06,-24.67,-18.12],[30.37,-25.17,-18.72],[30.68,-25.72,-19.33],[30.97,-26.3,-19.95],[31.26,-26.89,-20.58],[31.54,-27.46,-21.19],[31.83,-27.99,-21.8],[32.11,-28.5,-22.38],[32.4,-28.99,-22.96],[32.69,-29.46,-23.52],[32.97,-29.92,-24.09],[33.24,-30.37,-24.67],[33.5,-30.8,-25.26],[33.74,-31.2,-25.87],[33.95,-31.56,-26.51],[34.15,-31.91,-27.15],[34.37,-32.26,-27.79],[34.6,-32.64,-28.41],[34.89,-33.07,-29.01],[35.25,-33.59,-29.61],[35.68,-34.19,-30.23],[36.15,-34.82,-30.83],[36.59,-35.42,-31.39],[36.96,-35.93,-31.85],[37.23,-36.29,-32.19]],"radius":[2.7,2.679,2.658,2.638,2.617,2.596,2.575,2.554,2.533,2.513,2.492,2.471,2.45,2.429,2.408,2.388,2.367,2.346,2.325,2.304,2.283,2.263,2.242,2.221,2.2,2.179,2.158,2.138,2.117,2.096,2.075,2.054,2.033,2.013,1.992,1.971,1.95,1.929,1.908,1.888,1.867,1.846,1.825,1.804,1.783,1.763,1.742,1.721,1.7,1.679,1.658,1.638,1.617,1.596,1.575,1.554,1.533,1.513,1.492,1.471,1.45,1.429,1.408,1.388,1.367,1.346,1.325,1.304,1.283,1.263,1.242,1.221,1.2],"tree":"left"},{"id":"D1","name":"D1","parent":"LAD","attachIdx":18,"pts":[[21.64,-10.96,-0.78],[22.04,-11.21,-1.01],[22.61,-11.57,-1.31],[23.28,-11.99,-1.68],[23.99,-12.43,-2.07],[24.71,-12.87,-2.48],[25.36,-13.27,-2.86],[25.96,-13.61,-3.22],[26.55,-13.95,-3.6],[27.13,-14.27,-3.98],[27.71,-14.59,-4.36],[28.29,-14.92,-4.74],[28.88,-15.25,-5.11],[29.47,-15.59,-5.47],[30.06,-15.94,-5.83],[30.66,-16.29,-6.18],[31.25,-16.64,-6.53],[31.83,-16.99,-6.88],[32.41,-17.32,-7.24],[33,-17.67,-7.63],[33.63,-18.04,-8.05],[34.25,-18.4,-8.47],[34.83,-18.73,-8.86],[35.31,-19.01,-9.19],[35.66,-19.21,-9.42]],"radius":[1.2,1.17,1.14,1.11,1.08,1.05,1.02,0.99,0.96,0.93,0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48],"tree":"left"},{"id":"D2","name":"D2","parent":"LAD","attachIdx":36,"pts":[[26.68,-19.42,-11.58],[27.08,-19.62,-11.83],[27.63,-19.9,-12.18],[28.28,-20.24,-12.6],[28.98,-20.6,-13.04],[29.67,-20.98,-13.47],[30.3,-21.34,-13.86],[30.86,-21.69,-14.2],[31.41,-22.06,-14.54],[31.95,-22.44,-14.86],[32.49,-22.82,-15.18],[33.02,-23.2,-15.51],[33.57,-23.57,-15.83],[34.11,-23.94,-16.16],[34.64,-24.29,-16.48],[35.17,-24.64,-16.8],[35.72,-25,-17.12],[36.28,-25.35,-17.46],[36.86,-25.71,-17.81],[37.51,-26.1,-18.2],[38.24,-26.53,-18.64],[38.98,-26.96,-19.1],[39.68,-27.36,-19.52],[40.27,-27.7,-19.88],[40.7,-27.95,-20.14]],"radius":[1.2,1.17,1.14,1.11,1.08,1.05,1.02,0.99,0.96,0.93,0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48],"tree":"left"},{"id":"D3","name":"D3","parent":"LAD","attachIdx":54,"pts":[[31.83,-27.99,-21.8],[32.28,-28.25,-22.05],[32.91,-28.6,-22.41],[33.66,-29.02,-22.83],[34.45,-29.48,-23.28],[35.23,-29.93,-23.72],[35.93,-30.35,-24.13],[36.56,-30.75,-24.51],[37.17,-31.15,-24.89],[37.76,-31.56,-25.26],[38.35,-31.96,-25.63],[38.92,-32.37,-26],[39.5,-32.77,-26.36],[40.08,-33.19,-26.71],[40.64,-33.61,-27.04],[41.2,-34.04,-27.37],[41.76,-34.46,-27.71],[42.32,-34.87,-28.05],[42.87,-35.24,-28.41],[43.46,-35.61,-28.82],[44.1,-35.98,-29.28],[44.73,-36.33,-29.75],[45.32,-36.65,-30.18],[45.81,-36.91,-30.56],[46.17,-37.11,-30.82]],"radius":[1.2,1.17,1.14,1.11,1.08,1.05,1.02,0.99,0.96,0.93,0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48],"tree":"left"},{"id":"LCx","name":"LCx","parent":"LM","attachIdx":18,"pts":[[16.8,-2.4,9.6],[17.16,-2.03,9.39],[17.65,-1.53,9.09],[18.24,-0.92,8.75],[18.87,-0.27,8.37],[19.5,0.38,8],[20.07,1,7.66],[20.6,1.59,7.35],[21.11,2.19,7.04],[21.62,2.81,6.73],[22.13,3.41,6.42],[22.65,4,6.11],[23.2,4.55,5.8],[23.79,5.06,5.47],[24.41,5.55,5.15],[25.04,6.02,4.81],[25.67,6.48,4.48],[26.28,6.93,4.16],[26.85,7.38,3.84],[27.37,7.84,3.53],[27.86,8.29,3.24],[28.32,8.73,2.95],[28.78,9.17,2.65],[29.24,9.62,2.36],[29.72,10.06,2.06],[30.22,10.5,1.74],[30.74,10.93,1.42],[31.25,11.35,1.09],[31.77,11.79,0.77],[32.29,12.25,0.45],[32.81,12.73,0.15],[33.32,13.25,-0.14],[33.83,13.8,-0.41],[34.33,14.38,-0.67],[34.84,14.95,-0.93],[35.36,15.51,-1.2],[35.9,16.05,-1.47],[36.46,16.55,-1.74],[37.03,17.03,-2.02],[37.62,17.49,-2.3],[38.2,17.96,-2.58],[38.78,18.42,-2.86],[39.34,18.91,-3.14],[39.89,19.41,-3.42],[40.43,19.91,-3.7],[40.97,20.43,-3.98],[41.5,20.94,-4.26],[42.02,21.47,-4.54],[42.53,22,-4.84],[43.03,22.55,-5.16],[43.52,23.11,-5.48],[43.99,23.67,-5.81],[44.47,24.24,-6.15],[44.95,24.79,-6.48],[45.45,25.33,-6.8],[45.98,25.88,-7.14],[46.57,26.45,-7.49],[47.16,27.02,-7.84],[47.71,27.53,-8.17],[48.18,27.97,-8.44],[48.51,28.29,-8.64]],"radius":[2.4,2.378,2.356,2.334,2.312,2.29,2.268,2.246,2.224,2.202,2.18,2.158,2.136,2.114,2.092,2.07,2.048,2.026,2.004,1.982,1.96,1.938,1.916,1.894,1.872,1.85,1.828,1.806,1.784,1.762,1.74,1.718,1.696,1.674,1.652,1.63,1.608,1.586,1.564,1.542,1.52,1.498,1.476,1.454,1.432,1.41,1.388,1.366,1.344,1.322,1.3,1.278,1.256,1.234,1.212,1.19,1.168,1.146,1.124,1.102,1.08],"tree":"left"},{"id":"OM1","name":"OM1","parent":"LCx","attachIdx":18,"pts":[[26.85,7.38,3.84],[27.07,7.55,3.42],[27.38,7.79,2.83],[27.74,8.07,2.13],[28.13,8.38,1.38],[28.51,8.69,0.63],[28.87,8.97,-0.06],[29.2,9.24,-0.7],[29.53,9.51,-1.34],[29.85,9.78,-1.98],[30.17,10.05,-2.61],[30.51,10.32,-3.25],[30.86,10.61,-3.88],[31.22,10.91,-4.5],[31.6,11.21,-5.12],[31.99,11.52,-5.74],[32.38,11.84,-6.35],[32.77,12.14,-6.98],[33.15,12.44,-7.61],[33.56,12.74,-8.31],[34,13.05,-9.07],[34.44,13.36,-9.83],[34.85,13.65,-10.54],[35.19,13.88,-11.15],[35.44,14.06,-11.58]],"radius":[1.08,1.052,1.025,0.998,0.97,0.943,0.915,0.888,0.86,0.833,0.805,0.778,0.75,0.723,0.695,0.667,0.64,0.613,0.585,0.558,0.53,0.503,0.475,0.448,0.42],"tree":"left"},{"id":"OM2","name":"OM2","parent":"LCx","attachIdx":36,"pts":[[35.9,16.05,-1.47],[36.13,16.2,-1.9],[36.44,16.41,-2.48],[36.81,16.65,-3.18],[37.22,16.92,-3.94],[37.64,17.19,-4.7],[38.05,17.45,-5.41],[38.47,17.7,-6.08],[38.9,17.96,-6.76],[39.35,18.21,-7.45],[39.81,18.48,-8.13],[40.26,18.75,-8.81],[40.7,19.03,-9.48],[41.14,19.32,-10.13],[41.57,19.63,-10.78],[42.01,19.95,-11.42],[42.44,20.27,-12.06],[42.86,20.57,-12.7],[43.27,20.85,-13.36],[43.69,21.12,-14.07],[44.13,21.38,-14.84],[44.56,21.63,-15.61],[44.96,21.86,-16.34],[45.29,22.05,-16.94],[45.53,22.19,-17.38]],"radius":[1.08,1.052,1.025,0.998,0.97,0.943,0.915,0.888,0.86,0.833,0.805,0.778,0.75,0.723,0.695,0.667,0.64,0.613,0.585,0.558,0.53,0.503,0.475,0.448,0.42],"tree":"left"},{"id":"OM3","name":"OM3","parent":"LCx","attachIdx":54,"pts":[[45.45,25.33,-6.8],[45.69,25.49,-7.24],[46.03,25.71,-7.85],[46.44,25.97,-8.58],[46.87,26.25,-9.35],[47.3,26.54,-10.13],[47.7,26.82,-10.85],[48.08,27.08,-11.52],[48.45,27.35,-12.19],[48.82,27.62,-12.85],[49.19,27.89,-13.52],[49.55,28.17,-14.18],[49.92,28.45,-14.83],[50.29,28.74,-15.48],[50.66,29.04,-16.13],[51.03,29.33,-16.77],[51.39,29.63,-17.41],[51.76,29.93,-18.05],[52.12,30.23,-18.68],[52.51,30.54,-19.35],[52.93,30.88,-20.07],[53.35,31.22,-20.78],[53.74,31.54,-21.44],[54.07,31.81,-22],[54.3,32,-22.4]],"radius":[1.08,1.052,1.025,0.998,0.97,0.943,0.915,0.888,0.86,0.833,0.805,0.778,0.75,0.723,0.695,0.667,0.64,0.613,0.585,0.558,0.53,0.503,0.475,0.448,0.42],"tree":"left"},{"id":"RCA","name":"RCA","parent":null,"attachIdx":null,"pts":[[-1.8,-1.2,16.8],[-2.1,-0.98,16.48],[-2.5,-0.69,16.04],[-2.98,-0.34,15.52],[-3.51,0.05,14.95],[-4.05,0.45,14.38],[-4.58,0.86,13.85],[-5.11,1.27,13.35],[-5.66,1.73,12.85],[-6.23,2.2,12.35],[-6.81,2.67,11.84],[-7.38,3.11,11.33],[-7.94,3.52,10.82],[-8.48,3.87,10.3],[-9.02,4.18,9.78],[-9.56,4.47,9.25],[-10.09,4.76,8.72],[-10.61,5.06,8.2],[-11.11,5.39,7.69],[-11.58,5.75,7.19],[-12.04,6.13,6.71],[-12.48,6.52,6.23],[-12.91,6.92,5.75],[-13.36,7.32,5.27],[-13.82,7.73,4.78],[-14.3,8.15,4.29],[-14.78,8.58,3.78],[-15.28,9.02,3.28],[-15.78,9.46,2.77],[-16.28,9.9,2.26],[-16.78,10.32,1.76],[-17.29,10.73,1.26],[-17.8,11.13,0.75],[-18.31,11.53,0.26],[-18.82,11.93,-0.24],[-19.34,12.34,-0.74],[-19.86,12.76,-1.25],[-20.38,13.2,-1.75],[-20.92,13.66,-2.26],[-21.45,14.13,-2.76],[-21.98,14.6,-3.27],[-22.5,15.07,-3.78],[-23,15.55,-4.28],[-23.48,16.02,-4.78],[-23.92,16.51,-5.29],[-24.36,17,-5.79],[-24.79,17.49,-6.29],[-25.24,17.97,-6.79],[-25.71,18.44,-7.28],[-26.21,18.91,-7.78],[-26.74,19.38,-8.27],[-27.28,19.85,-8.77],[-27.81,20.31,-9.26],[-28.33,20.74,-9.74],[-28.83,21.13,-10.22],[-29.28,21.49,-10.68],[-29.72,21.8,-11.13],[-30.13,22.09,-11.57],[-30.54,22.37,-12.02],[-30.96,22.67,-12.48],[-31.38,23,-12.95],[-31.81,23.36,-13.45],[-32.23,23.76,-13.97],[-32.65,24.16,-14.5],[-33.09,24.57,-15.03],[-33.54,24.97,-15.55],[-34.02,25.35,-16.05],[-34.56,25.73,-16.56],[-35.18,26.12,-17.09],[-35.82,26.51,-17.62],[-36.42,26.86,-18.1],[-36.93,27.16,-18.51],[-37.3,27.37,-18.8]],"radius":[2.7,2.679,2.658,2.638,2.617,2.596,2.575,2.554,2.533,2.513,2.492,2.471,2.45,2.429,2.408,2.388,2.367,2.346,2.325,2.304,2.283,2.263,2.242,2.221,2.2,2.179,2.158,2.138,2.117,2.096,2.075,2.054,2.033,2.013,1.992,1.971,1.95,1.929,1.908,1.888,1.867,1.846,1.825,1.804,1.783,1.763,1.742,1.721,1.7,1.679,1.658,1.638,1.617,1.596,1.575,1.554,1.533,1.513,1.492,1.471,1.45,1.429,1.408,1.388,1.367,1.346,1.325,1.304,1.283,1.263,1.242,1.221,1.2],"tree":"right"},{"id":"RV1","name":"RV1","parent":"RCA","attachIdx":24,"pts":[[-13.82,7.73,4.78],[-13.95,7.97,4.35],[-14.12,8.3,3.75],[-14.33,8.69,3.04],[-14.56,9.12,2.28],[-14.8,9.56,1.53],[-15.03,9.98,0.83],[-15.25,10.4,0.2],[-15.49,10.84,-0.43],[-15.73,11.3,-1.06],[-15.97,11.75,-1.68],[-16.22,12.18,-2.3],[-16.46,12.59,-2.92],[-16.71,12.98,-3.58],[-16.99,13.37,-4.3],[-17.26,13.74,-5.01],[-17.52,14.08,-5.67],[-17.73,14.37,-6.23],[-17.89,14.58,-6.63]],"radius":[0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48,0.45,0.42,0.39,0.36],"tree":"right"},{"id":"RV2","name":"RV2","parent":"RCA","attachIdx":48,"pts":[[-25.71,18.44,-7.28],[-25.91,18.73,-7.71],[-26.19,19.14,-8.3],[-26.53,19.63,-9],[-26.88,20.14,-9.76],[-27.23,20.65,-10.52],[-27.53,21.11,-11.22],[-27.8,21.51,-11.89],[-28.05,21.9,-12.56],[-28.3,22.28,-13.24],[-28.54,22.66,-13.91],[-28.79,23.04,-14.58],[-29.06,23.44,-15.23],[-29.37,23.88,-15.92],[-29.71,24.36,-16.65],[-30.06,24.84,-17.38],[-30.39,25.29,-18.05],[-30.67,25.68,-18.61],[-30.87,25.95,-19.02]],"radius":[0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48,0.45,0.42,0.39,0.36],"tree":"right"},{"id":"RV3","name":"RV3","parent":"RCA","attachIdx":72,"pts":[[-37.3,27.37,-18.8],[-37.49,27.61,-19.23],[-37.76,27.93,-19.83],[-38.08,28.31,-20.54],[-38.42,28.73,-21.31],[-38.75,29.14,-22.06],[-39.06,29.53,-22.75],[-39.34,29.91,-23.39],[-39.61,30.3,-24.01],[-39.88,30.68,-24.62],[-40.15,31.07,-25.24],[-40.41,31.45,-25.86],[-40.68,31.82,-26.48],[-40.96,32.19,-27.16],[-41.27,32.58,-27.9],[-41.57,32.97,-28.64],[-41.86,33.32,-29.32],[-42.1,33.62,-29.91],[-42.27,33.84,-30.33]],"radius":[0.9,0.87,0.84,0.81,0.78,0.75,0.72,0.69,0.66,0.63,0.6,0.57,0.54,0.51,0.48,0.45,0.42,0.39,0.36],"tree":"right"},{"id":"PDA","name":"PDA","parent":"RCA","attachIdx":72,"pts":[[-37.3,27.37,-18.8],[-37.06,27.09,-19.13],[-36.72,26.71,-19.58],[-36.33,26.25,-20.11],[-35.9,25.75,-20.69],[-35.47,25.24,-21.27],[-35.05,24.75,-21.82],[-34.65,24.26,-22.34],[-34.24,23.75,-22.86],[-33.82,23.24,-23.39],[-33.4,22.71,-23.92],[-32.99,22.19,-24.45],[-32.58,21.69,-24.97],[-32.18,21.19,-25.49],[-31.77,20.71,-26.01],[-31.38,20.23,-26.53],[-30.98,19.75,-27.04],[-30.6,19.27,-27.54],[-30.23,18.79,-28.04],[-29.88,18.29,-28.53],[-29.56,17.79,-29],[-29.24,17.28,-29.47],[-28.92,16.77,-29.94],[-28.59,16.28,-30.42],[-28.23,15.81,-30.9],[-27.83,15.32,-31.42],[-27.38,14.81,-32],[-26.92,14.32,-32.57],[-26.48,13.87,-33.11],[-26.11,13.48,-33.57],[-25.85,13.21,-33.89]],"radius":[1.2,1.176,1.152,1.128,1.104,1.08,1.056,1.032,1.008,0.984,0.96,0.936,0.912,0.888,0.864,0.84,0.816,0.792,0.768,0.744,0.72,0.696,0.672,0.648,0.624,0.6,0.576,0.552,0.528,0.504,0.48],"tree":"right"}],"targets":{"proximal LAD":{"seg":"LAD","frac":0.2},"mid LAD":{"seg":"LAD","frac":0.5},"distal LAD":{"seg":"LAD","frac":0.85},"D1":{"seg":"D1","frac":0.7},"mid LCx":{"seg":"LCx","frac":0.5},"OM1":{"seg":"OM1","frac":0.7},"mid RCA":{"seg":"RCA","frac":0.5},"distal RCA":{"seg":"RCA","frac":0.85},"PDA":{"seg":"PDA","frac":0.6}}};
 
 </script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const anat = buildAnatomy();
-const env = new WireEnv(anat);
-const state = { contrast: 0, roadmap: true, replay: null, agent: null, best: null };
+let anat = buildAnatomy();
+let env = new WireEnv(anat);
+let fluoro = new LabFluoro(anat, { size: 384 });
+const state = { contrast: 0, hint: false, roadmapOn: false, roadmap: null, replay: null, agent: null, best: null, ct: null, anatName: 'builtin' };
 const PRESETS = {
-  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 30 CRA 30', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
+  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 20 CRA 35', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
   tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
 };
 const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
-let hasGL = typeof THREE !== 'undefined'; // falls back to a 2D software renderer without WebGL
+const targetsOf = () => anat.targets || TARGETS;
+let hasGL = typeof THREE !== 'undefined'; // 3D pane falls back to a 2D projection without WebGL
 
-// ---------- three.js scenes ----------
-let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
+// ---------- 3D roadmap (three.js) ----------
+let R1, S1, C1, dyn1 = [], targetMarker, beamLine, staticMeshes = [];
 function tubeGeo(pts, rad, radial = 12) {
   const fr = frames(pts);
   const pos = [], idx = [];
@@ -1046,133 +3115,94 @@ function tubeGeo(pts, rad, radial = 12) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-const mulMat = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c, c, c), blending: THREE.MultiplyBlending, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
 
 function initGL() {
   R1 = new THREE.WebGLRenderer({ canvas: $('ct'), antialias: true, alpha: true });
-  R2 = new THREE.WebGLRenderer({ canvas: $('fl'), antialias: true, preserveDrawingBuffer: true });
-  R2.setClearColor(0xdedede, 1);
-  S1 = new THREE.Scene(); S2 = new THREE.Scene();
-  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000); C2 = new THREE.PerspectiveCamera(9, 1, 10, 4000);
+  S1 = new THREE.Scene();
+  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000);
   S1.add(new THREE.HemisphereLight(0xdfe8f0, 0x202020, 0.8));
   const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(200, 300, 400); S1.add(dl);
-  // static anatomy
-  for (const id of anat.order) {
-    const s = anat.segs[id];
-    if (id === 'LV') continue;
-    const radFn = id === 'AO' ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
-    const g = tubeGeo(s.pts, radFn, id === 'AO' ? 28 : 12);
-    const m1 = new THREE.MeshPhongMaterial({ color: id === 'AO' ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: id === 'AO', opacity: id === 'AO' ? 0.33 : 1, depthWrite: id !== 'AO', side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(g, m1); mesh.userData.seg = id; S1.add(mesh);
-    const m2 = new THREE.Mesh(g, mulMat(1)); m2.userData = { seg: id, tree: s.tree }; S2.add(m2); fluoroVessels.push(m2);
-  }
-  // heart shell
-  const H = anat.heart, hp = [], hr = [];
-  for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
-  const hg = tubeGeo(hp, hr, 32);
-  S1.add(new THREE.Mesh(hg, new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
-  S2.add(new THREE.Mesh(hg, mulMat(0.965)));
-  // spine
-  for (let y = -150; y <= 150; y += 28) {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(38, 22, 32), mulMat(0.86)); box.position.set(0, y, -100); S2.add(box);
-  }
-  // calcium on the aortic valve (both views)
-  const R = anat.root;
-  for (let k = 0; k < 18; k++) {
-    const psi = k * 20 + 7 * Math.sin(k * 3.1);
-    const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
-    const g = new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6);
-    const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); S1.add(a);
-    const b = new THREE.Mesh(g, mulMat(0.5)); b.position.set(...c); b.userData.calc = true; S2.add(b);
-  }
-  // ostia markers + target marker + beam
   targetMarker = new THREE.Mesh(new THREE.TorusGeometry(4, 0.8, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffc43d }));
   S1.add(targetMarker);
   beamLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22c3d6 }));
   S1.add(beamLine);
+  buildScene();
+}
+function buildScene() {
+  if (!hasGL || !S1) return;
+  for (const m of staticMeshes) { S1.remove(m); m.geometry.dispose(); }
+  staticMeshes = [];
+  const add = (m) => { S1.add(m); staticMeshes.push(m); };
+  for (const id of anat.order) {
+    const s = anat.segs[id];
+    if (id === 'LV') continue;
+    const ao = s.tree === 'aorta';
+    const radFn = id === 'AO' && anat.root ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
+    const g = tubeGeo(s.pts, radFn, ao ? 28 : 12);
+    add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: ao ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: ao, opacity: ao ? 0.33 : 1, depthWrite: !ao, side: THREE.DoubleSide })));
+  }
+  if (anat.heart) {
+    const H = anat.heart, hp = [], hr = [];
+    for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
+    add(new THREE.Mesh(tubeGeo(hp, hr, 32), new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
+  }
+  if (anat.root) {
+    const R = anat.root;
+    for (let k = 0; k < 18; k++) {
+      const psi = k * 20 + 7 * Math.sin(k * 3.1);
+      const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
+      const a = new THREE.Mesh(new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6), new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); add(a);
+    }
+  }
 }
 
-function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } for (const m of dyn2) { S2.remove(m); m.geometry.dispose(); } dyn1 = []; dyn2 = []; }
-function addDyn(pts, r, col3d, cFl) {
+function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } dyn1 = []; }
+function addDyn(pts, r, col3d) {
   if (pts.length < 2) return;
-  const g = tubeGeo(pts, r, 8);
-  const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
-  const b = new THREE.Mesh(g, mulMat(cFl)); S2.add(b); dyn2.push(b);
+  const a = new THREE.Mesh(tubeGeo(pts, r, 8), new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
 }
 
 const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
 function sizeGL() {
-  if (!hasGL) return;
-  for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w) continue;
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    r.setSize(w, h, false);
-  }
+  if (!hasGL || !R1) return;
+  const c = $('ct'), w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  R1.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  R1.setSize(w, h, false);
 }
+function curEnv() { return state.replay ? state.replay.env : env; }
 
-function drawGL() {
-  if (!hasGL) return draw2D();
-  const e = state.replay ? state.replay.env : env;
+function draw3D() {
+  if (!hasGL) return draw3D2D();
+  const e = curEnv();
   clearDyn();
-  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
+  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad);
   const w = e.wirePolyline();
-  addDyn(w, 0.45, 0x22c3d6, 0.3);
+  addDyn(w, 0.45, 0x22c3d6);
   const n = Math.min(w.length, e.mode === 'tavr' ? 10 : 30);
-  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff, 0.12);
-  // fluoro vessel opacity: contrast in the engaged tree + roadmap
-  const tree = e.mode === 'tavr' ? 'aorta' : anat.segs[e.rootSeg].tree;
-  for (const m of fluoroVessels) {
-    const own = m.userData.tree === tree;
-    const lvl = Math.max(own ? state.contrast : 0, state.roadmap ? (own ? 0.18 : 0.06) : 0);
-    const k = m.userData.seg === 'AO' ? 0.16 : 0.42;
-    m.material.color.setScalar(1 - k * lvl);
-    m.visible = lvl > 0.002;
-  }
-  // target marker
+  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff);
   const T = e.T, ts = anat.segs[T.seg], ti = Math.round(T.frac * ts.len);
   targetMarker.position.set(...ts.pts[ti]);
   const t = ts.fr.T[ti]; targetMarker.lookAt(ts.pts[ti][0] + t[0], ts.pts[ti][1] + t[1], ts.pts[ti][2] + t[2]);
   targetMarker.scale.setScalar(e.mode === 'tavr' ? 2.5 : 1);
-  // cameras
   const b = carmBasis(e.view), iso = e.iso;
-  C2.fov = 2 * Math.atan((e.mode === 'tavr' ? 95 : 75) / 1000) * 180 / Math.PI;
-  C2.position.set(iso[0] + b.dir[0] * 1000, iso[1] + b.dir[1] * 1000, iso[2] + b.dir[2] * 1000);
-  C2.up.set(0, 1, 0); C2.lookAt(iso[0], iso[1], iso[2]); C2.updateProjectionMatrix();
   orbit.tgt = iso;
   C1.position.set(iso[0] + orbit.r * Math.sin(orbit.ph) * Math.sin(orbit.th), iso[1] + orbit.r * Math.cos(orbit.ph), iso[2] + orbit.r * Math.sin(orbit.ph) * Math.cos(orbit.th));
   C1.lookAt(iso[0], iso[1], iso[2]);
   const far = V.add(iso, V.mul(b.dir, 160));
   beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
-  R1.render(S1, C1); R2.render(S2, C2);
+  R1.render(S1, C1);
 }
 
-
-// ---------- 2D software fallback (no WebGL) ----------
-const off = document.createElement('canvas'); let offImg = null;
 function fit2D(c) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
   if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
   return c.getContext('2d');
 }
-function draw2D() {
-  const e = state.replay ? state.replay.env : env;
-  // fluoro
-  const fc = $('fl'), fx = fit2D(fc);
-  if (fx && fc.width) {
-    const N = 300;
-    const f = renderFluoro(e, { size: N, contrast: state.contrast, roadmap: state.roadmap ? 0.35 : 0 });
-    if (off.width !== N || !offImg) { off.width = N; off.height = N; const oc = off.getContext('2d'); if (!oc) return; offImg = oc.createImageData(N, N); }
-    const d = offImg.data;
-    for (let k = 0; k < N * N; k++) { const v = f.pixels[k]; d[4 * k] = d[4 * k + 1] = d[4 * k + 2] = v; d[4 * k + 3] = 255; }
-    off.getContext('2d').putImageData(offImg, 0, 0);
-    const S = Math.min(fc.width, fc.height);
-    fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
-    fx.imageSmoothingEnabled = true;
-    fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
-  }
-  // roadmap: orbiting projection of centrelines
+// 3D pane without WebGL: orbiting projection of the centrelines
+function draw3D2D() {
+  const e = curEnv();
   const cc = $('ct'), cx = fit2D(cc);
   if (!cx || !cc.width) return;
   const iso = e.iso;
@@ -1180,19 +3210,18 @@ function draw2D() {
   const fwd = V.mul(dir, -1), right = V.norm(V.cross(fwd, [0, 1, 0])), up = V.norm(V.cross(right, fwd));
   const B = { dir, fwd, right, up, dist: orbit.r * 2.2 };
   const sc = Math.min(cc.width, cc.height) / 210 * (330 / orbit.r);
-  const P = (p) => { const q = project(p, B, iso); return [cc.width / 2 + q[0] * sc, cc.height / 2 - q[1] * sc, q[2]]; };
+  // camera (eye) perspective from the orbit position, not the X-ray cone beam
+  const P = (p) => { const d = V.sub(p, iso), z = B.dist - V.dot(d, dir), k = B.dist / z; return [cc.width / 2 + V.dot(d, right) * k * sc, cc.height / 2 - V.dot(d, up) * k * sc, z]; };
   cx.clearRect(0, 0, cc.width, cc.height);
   const line = (pts, w, col, alpha = 1) => {
     if (pts.length < 2) return;
     cx.globalAlpha = alpha; cx.strokeStyle = col; cx.lineWidth = Math.max(1, w * sc); cx.lineCap = cx.lineJoin = 'round';
     cx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); }); cx.stroke(); cx.globalAlpha = 1;
   };
-  // heart outline (faint)
-  const H = anat.heart;
-  line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35);
+  if (anat.heart) { const H = anat.heart; line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35); }
   const segs = anat.order.filter((id) => id !== 'LV').map((id) => [id, anat.segs[id]]).sort((a, b) => P(b[1].pts[0])[2] - P(a[1].pts[0])[2]);
   for (const [id, s] of segs) {
-    const ao = id === 'AO';
+    const ao = s.tree === 'aorta';
     const r = ao ? s.radius[Math.floor(s.radius.length * 0.8)] : s.radius[0];
     line(s.pts, r * 2, ao ? '#7a2a33' : '#c8434f', ao ? 0.5 : 0.95);
   }
@@ -1206,13 +3235,104 @@ function draw2D() {
   line([iso, V.add(iso, V.mul(carmBasis(e.view).dir, 160))], 0.6, '#22c3d6', 0.8);
 }
 
+// ---------- fluoro monitor: shared virtual-fluoro core (CPU, no WebGL needed) ----------
+const off = document.createElement('canvas'); let offImg = null;
+let lastFrame = null;
+function fluoroSize() { return state.ct ? 256 : 384; }
+function drawFluoro() {
+  const e = curEnv();
+  const N = fluoroSize();
+  const f = fluoro.frame(e, { size: N, contrast: state.contrast, hint: state.hint ? 0.35 : 0 });
+  let rm = false;
+  if (state.roadmapOn && state.roadmap) {
+    rm = applyRoadmap(f, state.roadmap, 0.45);
+    if (!rm) { // the C-arm, table or engaged vessel changed: a held roadmap no longer lines up
+      state.roadmapOn = false; state.roadmap = null;
+      state.roadMsg = 'Roadmap cleared: the C-arm moved. Press Roadmap to inject and store a new one at this angle.';
+    }
+  }
+  $('rmTag').style.display = rm ? 'block' : 'none';
+  lastFrame = f;
+  if (off.width !== N || !offImg) { off.width = N; off.height = N; offImg = off.getContext('2d').createImageData(N, N); }
+  offImg.data.set(f.rgba);
+  off.getContext('2d').putImageData(offImg, 0, 0);
+  const fc = $('fl'), fx = fit2D(fc);
+  if (!fx || !fc.width) return;
+  const S = Math.min(fc.width, fc.height);
+  fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
+  fx.imageSmoothingEnabled = true;
+  fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
+}
+function drawAll() { drawFluoro(); draw3D(); }
+function syncRoadUI() {
+  const b = $('bRoad'); b.classList.toggle('on', state.roadmapOn); b.setAttribute('aria-pressed', state.roadmapOn);
+  b.textContent = state.roadmapOn ? 'Roadmap on' : 'Roadmap';
+  $('roadNote').textContent = state.roadMsg || (state.roadmapOn
+    ? `Roadmap held at ${viewName(state.roadmap.view)}: the contrast frame is laid faintly over live fluoro.`
+    : 'Roadmap injects contrast once, holds that frame for this C-arm position and lays it faintly over live fluoro. Moving the C-arm clears it.');
+}
+
+// ---------- anatomy and CT ----------
+function setAnatomy(a, name) {
+  stopAgent(); if (state.replay) exitReplay();
+  anat = a; state.anatName = name || 'custom';
+  env = new WireEnv(anat);
+  fluoro = new LabFluoro(anat, { size: 384 });
+  if (state.ct) fluoro.setCT(state.ct.vol, { maxVoxels: 2.5e6 });
+  state.roadmap = null; state.roadmapOn = false; state.roadMsg = '';
+  buildScene();
+  const first = Object.keys(targetsOf()).find((k) => targetsOf()[k].mode === 'coronary');
+  env.reset({ target: targetsOf()['mid LAD'] ? 'mid LAD' : first });
+  orbit.r = anat.heart ? 330 : 220;
+  fillTargets(); inject(); render();
+}
+function setCT(vol, label) {
+  state.ct = vol ? { vol, label } : null;
+  fluoro.setCT(vol || null, { maxVoxels: 2.5e6 });
+  state.roadmap = null; state.roadmapOn = false;
+  anatNote();
+  render();
+}
+function anatNote(extra) {
+  const tree = state.anatName === 'builtin' ? 'Built-in synthetic heart' : state.anatName === 'sample' ? 'Sample tree (synthetic)' : `Tree: ${state.anatName}`;
+  const bg = state.ct ? `CT DRR background (${state.ct.label}, ${state.ct.vol.dims.join('×')})` : 'chest phantom background';
+  $('anatNote').textContent = `${tree} · ${bg}.${extra ? ' ' + extra : ''} Fluoro is drawn by the shared virtual-fluoro core. A CT must be in the same patient frame as the tree (LPS mm). Files stay in this browser.`;
+}
+$('anatSel').onchange = (e) => {
+  try { setAnatomy(e.target.value === 'sample' ? loadTree(SAMPLE_TREE) : buildAnatomy(), e.target.value); setCT(null); }
+  catch (err) { anatNote('Could not load: ' + err.message); }
+};
+$('fTree').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { setAnatomy(loadTree(await f.text()), f.name); anatNote(); } catch (err) { anatNote('Could not load that tree: ' + err.message); }
+};
+$('fCT').onchange = async (e) => {
+  if (!e.target.files.length) return;
+  anatNote('Reading CT…');
+  try { const vol = await FluoroCore.loadVolumeFromFiles([...e.target.files]); setCT(vol, e.target.files.length > 1 ? `${e.target.files.length} files` : e.target.files[0].name); }
+  catch (err) { anatNote('Could not read that CT: ' + err.message); }
+};
+$('bNoCT').onclick = () => setCT(null);
+$('bSynCT').onclick = () => {
+  anatNote('Building the synthetic CT phantom…');
+  setTimeout(() => {
+    try {
+      const ph = FluoroCore.syntheticCTPhantom();
+      $('anatSel').value = 'sample';
+      setAnatomy(loadTree(SAMPLE_TREE), 'sample');
+      setCT(ph.volume, 'synthetic CT phantom');
+    } catch (err) { anatNote('Could not build it: ' + err.message); }
+  }, 30);
+};
+
 // ---------- UI ----------
 function fillTargets() {
   const sel = $('tgt'); sel.innerHTML = '';
-  for (const [k, v] of Object.entries(TARGETS)) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
+  for (const [k, v] of Object.entries(targetsOf())) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
   sel.value = env.target;
   const pr = $('presets'); pr.innerHTML = '';
   for (const p of PRESETS[env.mode]) { const b = document.createElement('button'); b.textContent = PRESET_NAMES[p] || p; b.onclick = () => setView(p); pr.appendChild(b); }
+  $('mTav').disabled = !anat.segs.LV;
   $('mCor').classList.toggle('on', env.mode === 'coronary'); $('mTav').classList.toggle('on', env.mode === 'tavr');
   $('mCor').setAttribute('aria-pressed', env.mode === 'coronary'); $('mTav').setAttribute('aria-pressed', env.mode === 'tavr');
 }
@@ -1248,7 +3368,9 @@ function render() {
   $('fork').innerHTML = f ? `<b>Fork in ${f.distance_mm} mm</b><ul>${f.options.map((x) => `<li>${esc(x.name)}${x.tip_points_here ? ' <b>← tip points here</b>' : ''}${x.leads_to_target ? ' <span class="ok">(to target)</span>' : ''}</li>`).join('')}</ul>`
     : (o.valve && !o.valve.crossed ? `<b>Valve ahead.</b> Orifice is eccentric; tip currently aims at the ${esc(o.valve.tip_aims_at)}.` : '');
   syncSliders();
-  try { drawGL(); } catch (err) { $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+  try { drawFluoro(); } catch (err) { console.error(err); $('status').innerHTML += `<small>Fluoro unavailable: ${esc(err.message)}</small>`; }
+  try { draw3D(); } catch (err) { console.error(err); $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+  syncRoadUI();
 }
 
 function act(a) {
@@ -1257,7 +3379,7 @@ function act(a) {
 }
 function doReset(target) {
   stopAgent(); if (state.replay) exitReplay();
-  const keepView = target && TARGETS[target].mode === env.mode ? env.view : undefined;
+  const keepView = target && targetsOf()[target].mode === env.mode ? env.view : undefined;
   env.reset({ target: target || env.target, view: keepView });
   state.best = null; $('bestNote').textContent = '';
   fillTargets(); inject(); render();
@@ -1318,7 +3440,8 @@ function startReplay(run) {
   stopAgent();
   const check = replay(run, Infinity, anat);
   state.replay = { run, env: replay(run, 0, anat).env, k: 0 };
-  if (TARGETS[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
+  if (!targetsOf()[run.target]) throw new Error('run is for another anatomy');
+  if (targetsOf()[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
   state.replay.env.setView(env.view);
   $('rp').style.display = 'block'; $('sR').max = run.actions.length; $('sR').value = 0;
   $('rpNote').textContent = check.ok ? 'Fingerprint verified: the replay reproduces the saved run.' : 'Fingerprint mismatch: this run was made with a different simulator version.';
@@ -1360,7 +3483,11 @@ $('tgt').onchange = (e) => doReset(e.target.value);
 $('sP').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
 $('sS').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
 $('bBest').onclick = best;
-$('cRoad').onchange = (e) => { state.roadmap = e.target.checked; render(); };
+$('cHint').onchange = (e) => { state.hint = e.target.checked; render(); };
+$('bRoad').onclick = () => {
+  if (state.roadmapOn) { state.roadmapOn = false; state.roadmap = null; state.roadMsg = ''; render(); return; }
+  state.roadmap = makeRoadmap(fluoro, curEnv(), { size: fluoroSize() }); state.roadmapOn = true; state.roadMsg = ''; render();
+};
 $('bSave').onclick = () => saveRun(env.getRun());
 $('bCopy').onclick = (e) => copy(JSON.stringify(env.getRun()), e.target);
 $('sR').oninput = (e) => seek(+e.target.value);
@@ -1371,18 +3498,21 @@ $('bPlay').onclick = () => {
   playT = setInterval(() => { const r = state.replay; if (!r || r.k >= r.run.actions.length) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; } seek(r.k + 1); }, 120);
 };
 $('bExit').onclick = exitReplay;
-$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !TARGETS[r.target]) throw new Error('not a run'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
+$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !targetsOf()[r.target]) throw new Error('not a run for this anatomy'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,select,textarea')) return;
   const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
   if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
 });
+if (hasGL) { // probe first so a browser without WebGL logs no context errors
+  try { const t = document.createElement('canvas'); hasGL = !!(t.getContext('webgl2') || t.getContext('webgl')); } catch (e) { hasGL = false; }
+}
 if (hasGL) {
-  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using software render', err); hasGL = false; }
+  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using a 2D 3D-pane', err); hasGL = false; }
 }
 if (!hasGL) {
   // a canvas that failed to give a WebGL context can still be swapped for a fresh 2D one
-  for (const id of ['ct', 'fl']) { const old = $(id), c = old.cloneNode(false); old.replaceWith(c); }
+  const old = $('ct'), c = old.cloneNode(false); old.replaceWith(c);
 }
 // orbit
 {
@@ -1394,16 +3524,20 @@ if (!hasGL) {
     if (pts.size === 1) { orbit.th -= (e.clientX - p[0]) * 0.008; orbit.ph = Math.max(0.15, Math.min(2.95, orbit.ph - (e.clientY - p[1]) * 0.008)); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) orbit.r = Math.max(120, Math.min(700, orbit.r * pinch0 / d)); pinch0 = d; }
-    drawGL();
+    draw3D();
   });
   const up = (e) => { pts.delete(e.pointerId); pinch0 = 0; };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); drawGL(); }, { passive: false });
+  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); draw3D(); }, { passive: false });
 }
 
-window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
+window.wireLab = {
+  get env() { return env; }, get anat() { return anat; }, get fluoro() { return fluoro; }, get frame() { return lastFrame; },
+  draw: render, policy: scriptedPolicy, get hasGL() { return hasGL; }, save: saveRun, replay: startReplay, TARGETS, get targets() { return targetsOf(); },
+  bestView: (seg) => bestView(anat, seg, env.iso), setAnatomy, setCT, roadmap: () => $('bRoad').click(), state,
+};
 
-new ResizeObserver(() => { sizeGL(); drawGL(); }).observe($('ct'));
+new ResizeObserver(() => { sizeGL(); try { drawAll(); } catch (e) { console.error(e); } }).observe($('ct'));
 sizeGL();
 env.reset({ target: 'mid LAD' });
 fillTargets(); listRuns(); inject(); render();

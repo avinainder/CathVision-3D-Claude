@@ -12,6 +12,9 @@
 // textbook dimensions. It is not derived from any patient scan. Swap in a CT-derived
 // centreline tree with loadTree() (see README) to run on real anatomy.
 
+import { viewAxes } from '../../src/fluoro/angles.js';
+import { DEFAULT_GEOMETRY } from '../../src/fluoro/geometry.js';
+
 export const SIM_VERSION = 'cathvision-wire-sim/0.1.0';
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -251,20 +254,28 @@ export function viewName({ primary, secondary }) {
   const b = q === 0 ? '' : ` ${q > 0 ? 'CRA' : 'CAU'} ${Math.abs(q)}`;
   return a + b;
 }
-// Camera (detector-side viewpoint) basis for a C-arm view.
-export function carmBasis(view, dist = 1000) {
+// Patient frames. The sim works in L-S-A (+x Left, +y Superior, +z Anterior); the
+// fluoro core (src/fluoro/) works in DICOM LPS. Both are right-handed.
+export const simToLps = (p) => [p[0], -p[2], p[1]];
+export const lpsToSim = (p) => [p[0], p[2], -p[1]];
+
+// Detector-side basis for a C-arm view. ONE angle convention, taken from the fluoro
+// core (src/fluoro/angles.js): d = (sin a cos b, -cos a cos b, sin b) in LPS,
+// isocentre -> detector, a > 0 LAO, b > 0 CRAN; u = screen right, v = screen up.
+// Returned in sim axes: dir = d (iso -> detector), right = u, up = v.
+// dist defaults to the core's source-isocentre distance (720 mm).
+export function carmBasis(view, dist = DEFAULT_GEOMETRY.sod) {
   const { primary, secondary } = parseView(view);
-  const th = primary * D2R, ph = (90 - secondary) * D2R;
-  const dir = [Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th)]; // iso -> camera
-  const fwd = mul(dir, -1);
-  const right = norm(cross(fwd, [0, 1, 0]));
-  const up = norm(cross(right, fwd));
-  return { dir, fwd, right, up, dist };
+  const { d, u, v } = viewAxes(primary, secondary);
+  const dir = lpsToSim(d);
+  return { dir, fwd: mul(dir, -1), right: lpsToSim(u), up: lpsToSim(v), dist };
 }
-// Project a 3D point to image-plane mm at the isocentre (perspective).
+// Project a 3D point to image-plane mm at the isocentre: cone beam from the X-ray
+// source at iso - dir * dist (the side opposite the detector), as in src/fluoro/geometry.js.
+// Returns [right, up, distance from the source].
 export function project(p, basis, iso) {
   const d = sub(p, iso);
-  const depth = basis.dist - dot(d, basis.dir);
+  const depth = basis.dist + dot(d, basis.dir);
   const k = basis.dist / depth;
   return [dot(d, basis.right) * k, dot(d, basis.up) * k, depth];
 }
@@ -335,8 +346,9 @@ export class WireEnv {
 
   reset(opts = {}) {
     const target = opts.target || 'mid LAD';
-    const T = TARGETS[target];
-    if (!T) throw new Error(`unknown target "${target}". Known: ${Object.keys(TARGETS).join(', ')}`);
+    const targets = this.anat.targets || TARGETS;
+    const T = targets[target];
+    if (!T) throw new Error(`unknown target "${target}". Known: ${Object.keys(targets).join(', ')}`);
     this.target = target; this.T = T; this.mode = T.mode;
     this.seed = opts.seed ?? 7;
     this.view = parseView(opts.view || (this.mode === 'tavr' ? 'LAO 5 CAU 10' : 'RAO 30 CRA 25'));
@@ -344,7 +356,8 @@ export class WireEnv {
     this.stepMm = this.mode === 'tavr' ? 6 : 3;
     this.twistDeg = 30;
     const tgtTree = this.anat.segs[T.seg].tree;
-    this.rootSeg = this.mode === 'tavr' ? 'AO' : (tgtTree === 'right' ? 'RCA' : 'LM');
+    let rootSeg = T.seg; while (this.anat.segs[rootSeg].parent) rootSeg = this.anat.segs[rootSeg].parent;
+    this.rootSeg = this.mode === 'tavr' ? 'AO' : rootSeg;
     this.route = [{ seg: this.rootSeg, from: 0, startD: 0, rollOffset: 0 }];
     this.d = this.mode === 'tavr' ? Math.max(5, this.anat.root.archStart - 25) : 2;
     this.roll = (opts.rollDeg ?? 0) * D2R;
@@ -578,6 +591,12 @@ export class WireEnv {
   catheterPolyline() {
     const A = this.anat.segs.AO;
     const out = [];
+    if (this.mode === 'coronary' && (!A || !this.anat.root)) {
+      // loaded tree without an aorta: a straight guide stub backing out of the ostium
+      const s = this.anat.segs[this.rootSeg], back = mul(s.fr.T[0], -1);
+      for (let k = 60; k >= 0; k -= 3) out.push(add(s.pts[0], mul(back, k)));
+      return out;
+    }
     if (this.mode === 'coronary') {
       const ost = this.anat.segs[this.rootSeg].pts[0];
       const H = this.anat.root.aortaH, R = this.anat.root;
