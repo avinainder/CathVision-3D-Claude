@@ -13,6 +13,7 @@ A browser-native guidewire navigation simulator for **coronaries** and the **aor
 | `demo/template.html` → `demo/index.html` | The interactive page (three.js r128 from cdnjs). `node sim/demo/build.mjs` inlines the core into one self-contained file. |
 | `mcp/server.mjs` | stdio MCP server: `reset`, `step`, `observe`, `set_view`, `best_view`, `fluoro_frame` (PNG), `get_run`, `replay_check`, `list_targets`. |
 | `test/sim.test.mjs` | `npm run sim:test` |
+| `lumen/` | The same anatomy run through Lumen's wire physics, recorder and viewer. See `lumen/README.md`. |
 
 ## Model
 
@@ -28,4 +29,4 @@ Forces, wire stiffness, vessel deformation, catheter back-up, lesions, cardiac a
 
 ## Credits
 
-Inspired by **Lumen** by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable episodes, agent tools. No Lumen code is included; this is an independent implementation. three.js is MIT. The C-arm angle convention follows `src/utils/carmAngles.js` (3D Slicer positioner convention).
+Inspired by and built on **Lumen** by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0, Copyright 2026 Colin Son / Seldinger, Inc.). `core/` is an independent implementation of its insert/twist actions, replayable episodes and agent tools. `lumen/` uses Lumen as an installed dependency (no Lumen source in this repository); demo bundles built from it ship Lumen's NOTICE and licence. three.js is MIT. The C-arm angle convention follows `src/utils/carmAngles.js` (3D Slicer positioner convention).
