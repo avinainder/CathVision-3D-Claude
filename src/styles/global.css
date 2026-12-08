@@ -550,3 +550,67 @@ html, body, #root {
     padding: 5px 8px;
   }
 }
+
+/* Virtual fluoro pane (docked right; the 3D view shrinks beside it) */
+.app--fluoro { --fluoro-w: min(44vw, 560px); }
+.app--fluoro .viewport-canvas { width: calc(100% - var(--fluoro-w)); }
+.app--fluoro .angle-compass { right: calc(var(--fluoro-w) + 12px); }
+.app--fluoro .preset-bar {
+  left: calc((100% - var(--fluoro-w)) / 2);
+  max-width: calc(100% - var(--fluoro-w) - 24px);
+}
+
+.fluoro-pane {
+  position: absolute;
+  top: 72px;
+  right: 12px;
+  bottom: 12px;
+  width: calc(var(--fluoro-w) - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  z-index: 10;
+  overflow-y: auto;
+}
+.fluoro-pane__screen {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.fluoro-pane__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fluoro-pane__label {
+  position: absolute; left: 10px; top: 8px;
+  font: 600 15px var(--font-mono); color: #f4f4f4;
+  text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none;
+}
+.fluoro-pane__mode, .fluoro-pane__kind {
+  position: absolute; right: 10px; font: 11px var(--font-mono); color: #d8d8d8;
+  text-shadow: 0 0 3px #000; pointer-events: none;
+}
+.fluoro-pane__mode { top: 10px; }
+.fluoro-pane__kind { bottom: 8px; }
+.fluoro-pane__controls { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.fluoro-pane__row { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 8px; color: var(--text-secondary); }
+.fluoro-pane__row input[type=range] { width: 100%; accent-color: var(--accent); }
+.fluoro-pane__row select {
+  background: rgba(255,255,255,0.06); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; font-size: 12px;
+}
+.fluoro-pane__val, .fluoro-pane__sug { font-family: var(--font-mono); color: var(--text-primary); }
+.fluoro-pane__ct { display: flex; flex-wrap: wrap; gap: 6px; }
+.fluoro-pane__ct .preset-btn { cursor: pointer; }
+.fluoro-pane__check { display: flex; align-items: center; gap: 4px; }
+.fluoro-pane__status { font-size: 11px; color: var(--text-secondary); line-height: 1.4; }
+
+@media (max-width: 640px) {
+  .app--fluoro { --fluoro-w: 0px; }
+  .fluoro-pane {
+    top: auto; bottom: 56px; right: 8px; width: 46vw; max-height: 60vh; padding: 6px;
+  }
+  .fluoro-pane__controls { display: none; }
+}

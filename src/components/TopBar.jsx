@@ -8,6 +8,8 @@ export default function TopBar({
   onScreenshot,
   onResetView,
   onToggleSettings,
+  fluoroOpen,
+  onToggleFluoro,
 }) {
   const fileInputId = 'stl-file-input';
 
@@ -55,6 +57,13 @@ export default function TopBar({
       </button>
       <button className="top-bar__btn" title="Reset view" onClick={onResetView}>
         🎯
+      </button>
+      <button
+        className={`top-bar__btn top-bar__btn--load ${fluoroOpen ? 'top-bar__btn--active' : ''}`}
+        title="Virtual fluoro pane"
+        onClick={onToggleFluoro}
+      >
+        Fluoro
       </button>
       <button className="top-bar__btn" title="Settings" onClick={onToggleSettings}>
         ⚙️
