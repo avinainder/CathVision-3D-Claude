@@ -2,18 +2,18 @@ export default function AngleCompass({ angles }) {
   if (!angles) return null;
 
   // Map angles to position on 80x80 grid
-  // Slicer convention: hRaw negative = RAO, positive = LAO
-  //                    vRaw negative = CRA, positive = CAU
+  // Convention (src/fluoro/angles.js): hRaw negative = RAO, positive = LAO
+  //                                    vRaw positive = CRA, negative = CAU
   // Layout: R (RAO) on left, L (LAO) on right, C (CRA) on top, U (CAU) on bottom
   const hRaw = angles.horizontal.raw;
   const vRaw = angles.vertical.raw;
 
-  // negative hRaw (RAO) → left, negative vRaw (CRA) → up
+  // negative hRaw (RAO) → left, positive vRaw (CRA) → up
   const cx = 40 + (hRaw / 90) * 30;
-  const cy = 40 + (vRaw / 90) * 30;
+  const cy = 40 - (vRaw / 90) * 30;
 
   const hColor = hRaw < 0 ? 'var(--color-rao)' : 'var(--color-lao)';
-  const vColor = vRaw < 0 ? 'var(--color-cra)' : 'var(--color-cau)';
+  const vColor = vRaw > 0 ? 'var(--color-cra)' : 'var(--color-cau)';
 
   return (
     <div className="angle-compass glass-panel" style={{ padding: 8 }}>

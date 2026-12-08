@@ -72,6 +72,9 @@ export default function Viewport({
       renderer.setSize(w, h);
     }
     window.addEventListener('resize', onResize);
+    // the canvas also changes size when the Fluoro pane opens/closes
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    if (ro) ro.observe(canvas);
 
     // Click handler for tools
     function onClick(e) {
@@ -108,6 +111,7 @@ export default function Viewport({
 
     return () => {
       window.removeEventListener('resize', onResize);
+      if (ro) ro.disconnect();
       canvas.removeEventListener('click', onClick);
       controller.detach();
       if (frameRef.current) cancelAnimationFrame(frameRef.current);

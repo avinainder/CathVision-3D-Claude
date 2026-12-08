@@ -11,6 +11,13 @@ const DEG_TO_RAD = Math.PI / 180;
  *   Three.js +Z = Anterior,      -Z = Posterior
  *
  * Reference: Koch14-OVA.pdf (Erlangen) and 3D Slicer source.
+ *
+ * Sign convention of the returned raw values matches src/fluoro/angles.js:
+ *   horizontal.raw > 0 = LAO, < 0 = RAO
+ *   vertical.raw   > 0 = CRA, < 0 = CAU
+ * (Earlier versions returned a NEGATIVE vertical.raw for cranial views because
+ * they measured the camera's view direction rather than the detector
+ * direction. Labels were already right and are unchanged.)
  */
 export function computeAngles(cameraPosition, target) {
   const cx = cameraPosition.x - target.x;
@@ -39,8 +46,9 @@ export function computeAngles(cameraPosition, target) {
     primaryDeg = nx >= 0 ? 90.0 : -90.0;
   }
 
-  // Secondary angle (CRA/CAU): asin(nz)
-  const secondaryDeg = Math.asin(Math.max(-1, Math.min(1, nz))) * RAD_TO_DEG;
+  // Secondary angle (CRA/CAU). nz is the view direction's Superior component,
+  // so the detector (camera) direction has −nz: positive = cranial.
+  const secondaryDeg = Math.asin(Math.max(-1, Math.min(1, -nz))) * RAD_TO_DEG;
 
   return {
     horizontal: {
@@ -51,8 +59,8 @@ export function computeAngles(cameraPosition, target) {
     },
     vertical: {
       value: Math.abs(secondaryDeg),
-      label: secondaryDeg < 0 ? 'CRA' : 'CAU',
-      fullName: secondaryDeg < 0 ? 'Cranial' : 'Caudal',
+      label: secondaryDeg > 0 ? 'CRA' : 'CAU',
+      fullName: secondaryDeg > 0 ? 'Cranial' : 'Caudal',
       raw: secondaryDeg,
     },
   };

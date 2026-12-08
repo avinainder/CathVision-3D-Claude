@@ -8,9 +8,12 @@ import PresetBar from './components/PresetBar';
 import SettingsPanel from './components/SettingsPanel';
 import ToolStatusBar from './components/ToolStatusBar';
 import DropOverlay from './components/DropOverlay';
+import FluoroPane from './components/FluoroPane';
 import { parseSTL, centerAndScale } from './engine/stlParser';
 import { presetToSpherical } from './utils/carmAngles';
 import { captureScreenshot } from './utils/screenshot';
+import { modelFromLPS, sceneGeometry } from './utils/fluoroModel';
+import { demoCoronaryTree } from './fluoro/mesh.js';
 
 const DEFAULT_COLOR = '#cc3333';
 const DEFAULT_BG = '#08080d';
@@ -34,8 +37,25 @@ export default function App() {
   const [dropping, setDropping] = useState(false);
   const [flash, setFlash] = useState(false);
   const [labelInput, setLabelInput] = useState(null); // { point, screenPos }
+  const [fluoroOpen, setFluoroOpen] = useState(true);
+  const [fluoroModel, setFluoroModel] = useState(null); // LPS-mm mesh for the Fluoro pane
 
-  // No demo tree — app starts empty, user loads STL
+  // Start with the built-in procedural demo tree so the Fluoro pane has
+  // something to show; loading an STL replaces it.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || engine.modelMesh) return;
+    const demo = demoCoronaryTree();
+    const model = modelFromLPS(demo.triangles, { vessels: demo.vessels, isDemo: true });
+    const mesh = new THREE.Mesh(sceneGeometry(model), new THREE.MeshPhongMaterial({
+      color: new THREE.Color(DEFAULT_COLOR), side: THREE.DoubleSide, shininess: 60, transparent: true, opacity: 1,
+    }));
+    engine.scene.add(mesh);
+    engine.modelMesh = mesh;
+    setFluoroModel(model);
+    setFileName('Demo coronary tree (procedural)');
+    setTriCount(demo.triangles.length / 9);
+  }, []);
 
   // Load STL file
   const loadSTLFile = useCallback((file) => {
@@ -64,7 +84,11 @@ export default function App() {
 
       // Parse STL
       const { geometry, triCount: tc } = parseSTL(e.target.result);
+      // Keep the file's own coordinates for the Fluoro pane. Like the 3D view,
+      // they are taken as DICOM LPS mm (3D Slicer's default model export).
+      const rawLPS = geometry.getAttribute('position').array.slice();
       centerAndScale(geometry);
+      setFluoroModel(modelFromLPS(rawLPS, { name: file.name }));
 
       const material = new THREE.MeshPhongMaterial({
         color: new THREE.Color(activeColor),
@@ -144,6 +168,14 @@ export default function App() {
     const engine = engineRef.current;
     if (!engine) return;
     const { theta, phi } = presetToSpherical(preset.rao, preset.cra);
+    engine.controller.animateTo(theta, phi, engine.controller.state.radius);
+  }, []);
+
+  // Fluoro pane "Go" to a suggested angle (α > 0 LAO, β > 0 CRA)
+  const handleGoToAngle = useCallback((alpha, beta) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const { theta, phi } = presetToSpherical(-alpha, beta);
     engine.controller.animateTo(theta, phi, engine.controller.state.radius);
   }, []);
 
@@ -271,7 +303,7 @@ export default function App() {
 
   return (
     <div
-      className="app"
+      className={`app ${fluoroOpen ? 'app--fluoro' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -300,7 +332,18 @@ export default function App() {
         onScreenshot={handleScreenshot}
         onResetView={handleResetView}
         onToggleSettings={() => setSettingsOpen(!settingsOpen)}
+        fluoroOpen={fluoroOpen}
+        onToggleFluoro={() => setFluoroOpen((v) => !v)}
       />
+
+      {fluoroOpen && (
+        <FluoroPane
+          engineRef={engineRef}
+          model={fluoroModel}
+          measurements={measurements}
+          onGoToAngle={handleGoToAngle}
+        />
+      )}
 
       <AngleHUD angles={angles} />
       <AngleCompass angles={angles} />
