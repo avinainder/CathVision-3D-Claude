@@ -26,12 +26,13 @@ h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:700;lett
 .mon{position:relative;background:var(--mon);border-radius:14px;overflow:hidden;aspect-ratio:1/1;border:1px solid #1d2128}
 .field{position:absolute;inset:5%;border-radius:50%;overflow:hidden;background:#000}
 .field canvas{position:absolute;inset:0;width:100%;height:100%}
-#fl{filter:contrast(1.18) blur(.35px)}
-#noise{mix-blend-mode:overlay;opacity:.55;image-rendering:pixelated}
+#fl{filter:blur(.3px)}
+#noise{mix-blend-mode:overlay;opacity:.07}
 .vig{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 60px 18px rgba(0,0,0,.55);pointer-events:none}
 .ov{position:absolute;color:#cfd6dc;font:600 13px/1.25 "Barlow Condensed",sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;letter-spacing:.02em}
 .tl{top:10px;left:12px}.tr{top:10px;right:12px;text-align:right}.bl{bottom:10px;left:12px}.br{bottom:10px;right:12px;text-align:right}
 #ct{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.rmTag{position:absolute;top:34px;left:12px;color:#ffd36b;font:600 12px/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;display:none;text-shadow:0 1px 2px #000}
 .banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,120,60,.92);color:#fff;padding:8px 14px;border-radius:10px;font-weight:600;display:none;text-align:center}
 .status{margin:12px 0 4px;font-size:clamp(18px,2.4vw,22px);font-weight:600;line-height:1.25;min-height:1.3em}
 .status small{display:block;font-size:15px;font-weight:500;color:var(--mute)}
@@ -80,6 +81,7 @@ a{color:var(--cyan)}
     <div class="mon" aria-label="Synthetic fluoroscopy monitor">
       <div class="field"><canvas id="fl"></canvas><canvas id="noise" width="160" height="160"></canvas><div class="vig"></div></div>
       <div class="ov tl" id="ovView">RAO 30 CRA 25</div>
+      <div class="rmTag" id="rmTag">ROADMAP</div>
       <div class="ov tr" id="ovStep">Step 0</div>
       <div class="ov bl" id="ovLoc">Fluoro 15 fps</div>
       <div class="ov br" id="ovTgt">Target</div>
@@ -87,7 +89,7 @@ a{color:var(--cyan)}
     </div>
     <div class="mon" aria-label="3D roadmap, drag to rotate">
       <canvas id="ct"></canvas>
-      <div class="ov tl">3D roadmap</div>
+      <div class="ov tl">3D model</div>
       <div class="ov bl">Drag to rotate · pinch or scroll to zoom</div>
       <div class="ov tr" id="ovBeam">Beam: cyan line</div>
     </div>
@@ -118,8 +120,10 @@ a{color:var(--cyan)}
       <div class="sl"><label for="sS">CRA/CAU</label><input id="sS" type="range" min="-45" max="45" step="1"><b id="vS"></b></div>
       <div class="row" style="margin-top:8px">
         <button id="bBest">Best view for target</button>
-        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cRoad" checked style="width:22px;height:22px"> Roadmap overlay</label>
+        <button id="bRoad" aria-pressed="false">Roadmap</button>
+        <label class="row" style="gap:6px;font-size:15px"><input type="checkbox" id="cHint" style="width:22px;height:22px"> Vessel hints</label>
       </div>
+      <p class="note" id="roadNote">Roadmap holds a contrast frame for this C-arm position and lays it faintly over live fluoro. Moving the C-arm clears it.</p>
       <p class="note" id="bestNote"></p>
     </div>
 
@@ -127,6 +131,23 @@ a{color:var(--cyan)}
       <h2>Readouts</h2>
       <div class="ro" id="ro"></div>
       <div class="fork" id="fork"></div>
+    </div>
+
+    <div class="card">
+      <h2>Anatomy and CT</h2>
+      <div class="row">
+        <select id="anatSel" aria-label="Anatomy">
+          <option value="builtin">Built-in synthetic heart and aortic root</option>
+          <option value="sample">Sample centreline tree (synthetic)</option>
+        </select>
+        <button id="bSynCT">Synthetic CT + matching tree</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="row" style="gap:6px;font-size:15px">Tree JSON <input type="file" id="fTree" accept=".json,application/json"></label>
+        <label class="row" style="gap:6px;font-size:15px">CT (NRRD, NIfTI or DICOM files) <input type="file" id="fCT" multiple></label>
+        <button id="bNoCT">Drop CT</button>
+      </div>
+      <p class="note" id="anatNote">Fluoro is drawn by the shared virtual-fluoro core: tube thickness through a chest phantom, or a DRR when a CT is loaded. A CT must be in the same patient frame as the tree (LPS mm). Files stay in this browser.</p>
     </div>
 
     <div class="card">
@@ -162,7 +183,7 @@ wireLab.save(env.getRun());</pre>
   </div>
 </div>
 <footer>
-  <p><b>Not for clinical use.</b> Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
+  <p><b>Not for clinical use.</b> Fluoro comes from CathVision's virtual-fluoro core (src/fluoro/): cone beam (SID 1100 mm, SOD 720 mm, numbers from SlicerHeart's Virtual Cath Lab), Beer–Lambert line integrals, rendered on the CPU. Anatomy is a synthetic parametric heart, aortic root and coronary tree built from textbook dimensions, not a patient scan. Wire behaviour is a centreline model with a shaped tip that picks branches by torque; it is not a force or injury model. Valve crossing uses an eccentric stenotic orifice that opens and closes with the cycle.</p>
   <p>Inspired by Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable runs and agent tools. No Lumen code is included. 3D rendering by three.js (MIT). C-arm convention from CathVision-3D.</p>
 </footer>
 
@@ -176,18 +197,20 @@ window.addEventListener('error', (e) => { const s = document.getElementById('sta
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const anat = buildAnatomy();
-const env = new WireEnv(anat);
-const state = { contrast: 0, roadmap: true, replay: null, agent: null, best: null };
+let anat = buildAnatomy();
+let env = new WireEnv(anat);
+let fluoro = new LabFluoro(anat, { size: 384 });
+const state = { contrast: 0, hint: false, roadmapOn: false, roadmap: null, replay: null, agent: null, best: null, ct: null, anatName: 'builtin' };
 const PRESETS = {
-  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 30 CRA 30', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
+  coronary: ['RAO 30 CAU 25', 'AP CAU 30', 'LAO 45 CAU 30', 'AP CRA 35', 'RAO 20 CRA 35', 'LAO 40 CRA 25', 'LAO 30', 'RAO 30'],
   tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
 };
 const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
-let hasGL = typeof THREE !== 'undefined'; // falls back to a 2D software renderer without WebGL
+const targetsOf = () => anat.targets || TARGETS;
+let hasGL = typeof THREE !== 'undefined'; // 3D pane falls back to a 2D projection without WebGL
 
-// ---------- three.js scenes ----------
-let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
+// ---------- 3D roadmap (three.js) ----------
+let R1, S1, C1, dyn1 = [], targetMarker, beamLine, staticMeshes = [];
 function tubeGeo(pts, rad, radial = 12) {
   const fr = frames(pts);
   const pos = [], idx = [];
@@ -209,133 +232,94 @@ function tubeGeo(pts, rad, radial = 12) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-const mulMat = (c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c, c, c), blending: THREE.MultiplyBlending, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
 
 function initGL() {
   R1 = new THREE.WebGLRenderer({ canvas: $('ct'), antialias: true, alpha: true });
-  R2 = new THREE.WebGLRenderer({ canvas: $('fl'), antialias: true, preserveDrawingBuffer: true });
-  R2.setClearColor(0xdedede, 1);
-  S1 = new THREE.Scene(); S2 = new THREE.Scene();
-  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000); C2 = new THREE.PerspectiveCamera(9, 1, 10, 4000);
+  S1 = new THREE.Scene();
+  C1 = new THREE.PerspectiveCamera(35, 1, 1, 5000);
   S1.add(new THREE.HemisphereLight(0xdfe8f0, 0x202020, 0.8));
   const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(200, 300, 400); S1.add(dl);
-  // static anatomy
-  for (const id of anat.order) {
-    const s = anat.segs[id];
-    if (id === 'LV') continue;
-    const radFn = id === 'AO' ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
-    const g = tubeGeo(s.pts, radFn, id === 'AO' ? 28 : 12);
-    const m1 = new THREE.MeshPhongMaterial({ color: id === 'AO' ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: id === 'AO', opacity: id === 'AO' ? 0.33 : 1, depthWrite: id !== 'AO', side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(g, m1); mesh.userData.seg = id; S1.add(mesh);
-    const m2 = new THREE.Mesh(g, mulMat(1)); m2.userData = { seg: id, tree: s.tree }; S2.add(m2); fluoroVessels.push(m2);
-  }
-  // heart shell
-  const H = anat.heart, hp = [], hr = [];
-  for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
-  const hg = tubeGeo(hp, hr, 32);
-  S1.add(new THREE.Mesh(hg, new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
-  S2.add(new THREE.Mesh(hg, mulMat(0.965)));
-  // spine
-  for (let y = -150; y <= 150; y += 28) {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(38, 22, 32), mulMat(0.86)); box.position.set(0, y, -100); S2.add(box);
-  }
-  // calcium on the aortic valve (both views)
-  const R = anat.root;
-  for (let k = 0; k < 18; k++) {
-    const psi = k * 20 + 7 * Math.sin(k * 3.1);
-    const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
-    const g = new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6);
-    const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); S1.add(a);
-    const b = new THREE.Mesh(g, mulMat(0.5)); b.position.set(...c); b.userData.calc = true; S2.add(b);
-  }
-  // ostia markers + target marker + beam
   targetMarker = new THREE.Mesh(new THREE.TorusGeometry(4, 0.8, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffc43d }));
   S1.add(targetMarker);
   beamLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22c3d6 }));
   S1.add(beamLine);
+  buildScene();
+}
+function buildScene() {
+  if (!hasGL || !S1) return;
+  for (const m of staticMeshes) { S1.remove(m); m.geometry.dispose(); }
+  staticMeshes = [];
+  const add = (m) => { S1.add(m); staticMeshes.push(m); };
+  for (const id of anat.order) {
+    const s = anat.segs[id];
+    if (id === 'LV') continue;
+    const ao = s.tree === 'aorta';
+    const radFn = id === 'AO' && anat.root ? (i, d) => anat.root.aortaRadius(i, d) : s.radius;
+    const g = tubeGeo(s.pts, radFn, ao ? 28 : 12);
+    add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: ao ? 0x9e3a36 : 0xc0392b, shininess: 50, transparent: ao, opacity: ao ? 0.33 : 1, depthWrite: !ao, side: THREE.DoubleSide })));
+  }
+  if (anat.heart) {
+    const H = anat.heart, hp = [], hr = [];
+    for (let s = -0.08; s <= 1.0001; s += 0.04) { hp.push(V.add(H.B, V.mul(H.L, s * H.H))); hr.push(H.rAt(Math.max(0, Math.min(1, s))) * 0.97 + 1); }
+    add(new THREE.Mesh(tubeGeo(hp, hr, 32), new THREE.MeshPhongMaterial({ color: 0xb98a7a, transparent: true, opacity: 0.1, depthWrite: false })));
+  }
+  if (anat.root) {
+    const R = anat.root;
+    for (let k = 0; k < 18; k++) {
+      const psi = k * 20 + 7 * Math.sin(k * 3.1);
+      const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
+      const a = new THREE.Mesh(new THREE.SphereGeometry(1.3 + 0.6 * Math.abs(Math.cos(k)), 8, 6), new THREE.MeshPhongMaterial({ color: 0xf2efe6 })); a.position.set(...c); add(a);
+    }
+  }
 }
 
-function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } for (const m of dyn2) { S2.remove(m); m.geometry.dispose(); } dyn1 = []; dyn2 = []; }
-function addDyn(pts, r, col3d, cFl) {
+function clearDyn() { for (const m of dyn1) { S1.remove(m); m.geometry.dispose(); } dyn1 = []; }
+function addDyn(pts, r, col3d) {
   if (pts.length < 2) return;
-  const g = tubeGeo(pts, r, 8);
-  const a = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
-  const b = new THREE.Mesh(g, mulMat(cFl)); S2.add(b); dyn2.push(b);
+  const a = new THREE.Mesh(tubeGeo(pts, r, 8), new THREE.MeshPhongMaterial({ color: col3d, shininess: 80 })); S1.add(a); dyn1.push(a);
 }
 
 const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
 function sizeGL() {
-  if (!hasGL) return;
-  for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w) continue;
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    r.setSize(w, h, false);
-  }
+  if (!hasGL || !R1) return;
+  const c = $('ct'), w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  R1.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  R1.setSize(w, h, false);
 }
+function curEnv() { return state.replay ? state.replay.env : env; }
 
-function drawGL() {
-  if (!hasGL) return draw2D();
-  const e = state.replay ? state.replay.env : env;
+function draw3D() {
+  if (!hasGL) return draw3D2D();
+  const e = curEnv();
   clearDyn();
-  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
+  addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad);
   const w = e.wirePolyline();
-  addDyn(w, 0.45, 0x22c3d6, 0.3);
+  addDyn(w, 0.45, 0x22c3d6);
   const n = Math.min(w.length, e.mode === 'tavr' ? 10 : 30);
-  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff, 0.12);
-  // fluoro vessel opacity: contrast in the engaged tree + roadmap
-  const tree = e.mode === 'tavr' ? 'aorta' : anat.segs[e.rootSeg].tree;
-  for (const m of fluoroVessels) {
-    const own = m.userData.tree === tree;
-    const lvl = Math.max(own ? state.contrast : 0, state.roadmap ? (own ? 0.18 : 0.06) : 0);
-    const k = m.userData.seg === 'AO' ? 0.16 : 0.42;
-    m.material.color.setScalar(1 - k * lvl);
-    m.visible = lvl > 0.002;
-  }
-  // target marker
+  addDyn(w.slice(w.length - n), 0.5, 0x7ff0ff);
   const T = e.T, ts = anat.segs[T.seg], ti = Math.round(T.frac * ts.len);
   targetMarker.position.set(...ts.pts[ti]);
   const t = ts.fr.T[ti]; targetMarker.lookAt(ts.pts[ti][0] + t[0], ts.pts[ti][1] + t[1], ts.pts[ti][2] + t[2]);
   targetMarker.scale.setScalar(e.mode === 'tavr' ? 2.5 : 1);
-  // cameras
   const b = carmBasis(e.view), iso = e.iso;
-  C2.fov = 2 * Math.atan((e.mode === 'tavr' ? 95 : 75) / 1000) * 180 / Math.PI;
-  C2.position.set(iso[0] + b.dir[0] * 1000, iso[1] + b.dir[1] * 1000, iso[2] + b.dir[2] * 1000);
-  C2.up.set(0, 1, 0); C2.lookAt(iso[0], iso[1], iso[2]); C2.updateProjectionMatrix();
   orbit.tgt = iso;
   C1.position.set(iso[0] + orbit.r * Math.sin(orbit.ph) * Math.sin(orbit.th), iso[1] + orbit.r * Math.cos(orbit.ph), iso[2] + orbit.r * Math.sin(orbit.ph) * Math.cos(orbit.th));
   C1.lookAt(iso[0], iso[1], iso[2]);
   const far = V.add(iso, V.mul(b.dir, 160));
   beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
-  R1.render(S1, C1); R2.render(S2, C2);
+  R1.render(S1, C1);
 }
 
-
-// ---------- 2D software fallback (no WebGL) ----------
-const off = document.createElement('canvas'); let offImg = null;
 function fit2D(c) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
   if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
   return c.getContext('2d');
 }
-function draw2D() {
-  const e = state.replay ? state.replay.env : env;
-  // fluoro
-  const fc = $('fl'), fx = fit2D(fc);
-  if (fx && fc.width) {
-    const N = 300;
-    const f = renderFluoro(e, { size: N, contrast: state.contrast, roadmap: state.roadmap ? 0.35 : 0 });
-    if (off.width !== N || !offImg) { off.width = N; off.height = N; const oc = off.getContext('2d'); if (!oc) return; offImg = oc.createImageData(N, N); }
-    const d = offImg.data;
-    for (let k = 0; k < N * N; k++) { const v = f.pixels[k]; d[4 * k] = d[4 * k + 1] = d[4 * k + 2] = v; d[4 * k + 3] = 255; }
-    off.getContext('2d').putImageData(offImg, 0, 0);
-    const S = Math.min(fc.width, fc.height);
-    fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
-    fx.imageSmoothingEnabled = true;
-    fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
-  }
-  // roadmap: orbiting projection of centrelines
+// 3D pane without WebGL: orbiting projection of the centrelines
+function draw3D2D() {
+  const e = curEnv();
   const cc = $('ct'), cx = fit2D(cc);
   if (!cx || !cc.width) return;
   const iso = e.iso;
@@ -343,19 +327,18 @@ function draw2D() {
   const fwd = V.mul(dir, -1), right = V.norm(V.cross(fwd, [0, 1, 0])), up = V.norm(V.cross(right, fwd));
   const B = { dir, fwd, right, up, dist: orbit.r * 2.2 };
   const sc = Math.min(cc.width, cc.height) / 210 * (330 / orbit.r);
-  const P = (p) => { const q = project(p, B, iso); return [cc.width / 2 + q[0] * sc, cc.height / 2 - q[1] * sc, q[2]]; };
+  // camera (eye) perspective from the orbit position, not the X-ray cone beam
+  const P = (p) => { const d = V.sub(p, iso), z = B.dist - V.dot(d, dir), k = B.dist / z; return [cc.width / 2 + V.dot(d, right) * k * sc, cc.height / 2 - V.dot(d, up) * k * sc, z]; };
   cx.clearRect(0, 0, cc.width, cc.height);
   const line = (pts, w, col, alpha = 1) => {
     if (pts.length < 2) return;
     cx.globalAlpha = alpha; cx.strokeStyle = col; cx.lineWidth = Math.max(1, w * sc); cx.lineCap = cx.lineJoin = 'round';
     cx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); }); cx.stroke(); cx.globalAlpha = 1;
   };
-  // heart outline (faint)
-  const H = anat.heart;
-  line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35);
+  if (anat.heart) { const H = anat.heart; line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35); }
   const segs = anat.order.filter((id) => id !== 'LV').map((id) => [id, anat.segs[id]]).sort((a, b) => P(b[1].pts[0])[2] - P(a[1].pts[0])[2]);
   for (const [id, s] of segs) {
-    const ao = id === 'AO';
+    const ao = s.tree === 'aorta';
     const r = ao ? s.radius[Math.floor(s.radius.length * 0.8)] : s.radius[0];
     line(s.pts, r * 2, ao ? '#7a2a33' : '#c8434f', ao ? 0.5 : 0.95);
   }
@@ -369,13 +352,104 @@ function draw2D() {
   line([iso, V.add(iso, V.mul(carmBasis(e.view).dir, 160))], 0.6, '#22c3d6', 0.8);
 }
 
+// ---------- fluoro monitor: shared virtual-fluoro core (CPU, no WebGL needed) ----------
+const off = document.createElement('canvas'); let offImg = null;
+let lastFrame = null;
+function fluoroSize() { return state.ct ? 256 : 384; }
+function drawFluoro() {
+  const e = curEnv();
+  const N = fluoroSize();
+  const f = fluoro.frame(e, { size: N, contrast: state.contrast, hint: state.hint ? 0.35 : 0 });
+  let rm = false;
+  if (state.roadmapOn && state.roadmap) {
+    rm = applyRoadmap(f, state.roadmap, 0.45);
+    if (!rm) { // the C-arm, table or engaged vessel changed: a held roadmap no longer lines up
+      state.roadmapOn = false; state.roadmap = null;
+      state.roadMsg = 'Roadmap cleared: the C-arm moved. Press Roadmap to inject and store a new one at this angle.';
+    }
+  }
+  $('rmTag').style.display = rm ? 'block' : 'none';
+  lastFrame = f;
+  if (off.width !== N || !offImg) { off.width = N; off.height = N; offImg = off.getContext('2d').createImageData(N, N); }
+  offImg.data.set(f.rgba);
+  off.getContext('2d').putImageData(offImg, 0, 0);
+  const fc = $('fl'), fx = fit2D(fc);
+  if (!fx || !fc.width) return;
+  const S = Math.min(fc.width, fc.height);
+  fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
+  fx.imageSmoothingEnabled = true;
+  fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
+}
+function drawAll() { drawFluoro(); draw3D(); }
+function syncRoadUI() {
+  const b = $('bRoad'); b.classList.toggle('on', state.roadmapOn); b.setAttribute('aria-pressed', state.roadmapOn);
+  b.textContent = state.roadmapOn ? 'Roadmap on' : 'Roadmap';
+  $('roadNote').textContent = state.roadMsg || (state.roadmapOn
+    ? `Roadmap held at ${viewName(state.roadmap.view)}: the contrast frame is laid faintly over live fluoro.`
+    : 'Roadmap injects contrast once, holds that frame for this C-arm position and lays it faintly over live fluoro. Moving the C-arm clears it.');
+}
+
+// ---------- anatomy and CT ----------
+function setAnatomy(a, name) {
+  stopAgent(); if (state.replay) exitReplay();
+  anat = a; state.anatName = name || 'custom';
+  env = new WireEnv(anat);
+  fluoro = new LabFluoro(anat, { size: 384 });
+  if (state.ct) fluoro.setCT(state.ct.vol, { maxVoxels: 2.5e6 });
+  state.roadmap = null; state.roadmapOn = false; state.roadMsg = '';
+  buildScene();
+  const first = Object.keys(targetsOf()).find((k) => targetsOf()[k].mode === 'coronary');
+  env.reset({ target: targetsOf()['mid LAD'] ? 'mid LAD' : first });
+  orbit.r = anat.heart ? 330 : 220;
+  fillTargets(); inject(); render();
+}
+function setCT(vol, label) {
+  state.ct = vol ? { vol, label } : null;
+  fluoro.setCT(vol || null, { maxVoxels: 2.5e6 });
+  state.roadmap = null; state.roadmapOn = false;
+  anatNote();
+  render();
+}
+function anatNote(extra) {
+  const tree = state.anatName === 'builtin' ? 'Built-in synthetic heart' : state.anatName === 'sample' ? 'Sample tree (synthetic)' : `Tree: ${state.anatName}`;
+  const bg = state.ct ? `CT DRR background (${state.ct.label}, ${state.ct.vol.dims.join('×')})` : 'chest phantom background';
+  $('anatNote').textContent = `${tree} · ${bg}.${extra ? ' ' + extra : ''} Fluoro is drawn by the shared virtual-fluoro core. A CT must be in the same patient frame as the tree (LPS mm). Files stay in this browser.`;
+}
+$('anatSel').onchange = (e) => {
+  try { setAnatomy(e.target.value === 'sample' ? loadTree(SAMPLE_TREE) : buildAnatomy(), e.target.value); setCT(null); }
+  catch (err) { anatNote('Could not load: ' + err.message); }
+};
+$('fTree').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { setAnatomy(loadTree(await f.text()), f.name); anatNote(); } catch (err) { anatNote('Could not load that tree: ' + err.message); }
+};
+$('fCT').onchange = async (e) => {
+  if (!e.target.files.length) return;
+  anatNote('Reading CT…');
+  try { const vol = await FluoroCore.loadVolumeFromFiles([...e.target.files]); setCT(vol, e.target.files.length > 1 ? `${e.target.files.length} files` : e.target.files[0].name); }
+  catch (err) { anatNote('Could not read that CT: ' + err.message); }
+};
+$('bNoCT').onclick = () => setCT(null);
+$('bSynCT').onclick = () => {
+  anatNote('Building the synthetic CT phantom…');
+  setTimeout(() => {
+    try {
+      const ph = FluoroCore.syntheticCTPhantom();
+      $('anatSel').value = 'sample';
+      setAnatomy(loadTree(SAMPLE_TREE), 'sample');
+      setCT(ph.volume, 'synthetic CT phantom');
+    } catch (err) { anatNote('Could not build it: ' + err.message); }
+  }, 30);
+};
+
 // ---------- UI ----------
 function fillTargets() {
   const sel = $('tgt'); sel.innerHTML = '';
-  for (const [k, v] of Object.entries(TARGETS)) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
+  for (const [k, v] of Object.entries(targetsOf())) if (v.mode === env.mode) { const o = document.createElement('option'); o.value = k; o.textContent = k === 'LV apex' ? 'Cross the valve to the LV apex' : 'Target: ' + k; sel.appendChild(o); }
   sel.value = env.target;
   const pr = $('presets'); pr.innerHTML = '';
   for (const p of PRESETS[env.mode]) { const b = document.createElement('button'); b.textContent = PRESET_NAMES[p] || p; b.onclick = () => setView(p); pr.appendChild(b); }
+  $('mTav').disabled = !anat.segs.LV;
   $('mCor').classList.toggle('on', env.mode === 'coronary'); $('mTav').classList.toggle('on', env.mode === 'tavr');
   $('mCor').setAttribute('aria-pressed', env.mode === 'coronary'); $('mTav').setAttribute('aria-pressed', env.mode === 'tavr');
 }
@@ -411,7 +485,9 @@ function render() {
   $('fork').innerHTML = f ? `<b>Fork in ${f.distance_mm} mm</b><ul>${f.options.map((x) => `<li>${esc(x.name)}${x.tip_points_here ? ' <b>← tip points here</b>' : ''}${x.leads_to_target ? ' <span class="ok">(to target)</span>' : ''}</li>`).join('')}</ul>`
     : (o.valve && !o.valve.crossed ? `<b>Valve ahead.</b> Orifice is eccentric; tip currently aims at the ${esc(o.valve.tip_aims_at)}.` : '');
   syncSliders();
-  try { drawGL(); } catch (err) { $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+  try { drawFluoro(); } catch (err) { console.error(err); $('status').innerHTML += `<small>Fluoro unavailable: ${esc(err.message)}</small>`; }
+  try { draw3D(); } catch (err) { console.error(err); $('status').innerHTML += `<small>3D view unavailable: ${esc(err.message)}</small>`; }
+  syncRoadUI();
 }
 
 function act(a) {
@@ -420,7 +496,7 @@ function act(a) {
 }
 function doReset(target) {
   stopAgent(); if (state.replay) exitReplay();
-  const keepView = target && TARGETS[target].mode === env.mode ? env.view : undefined;
+  const keepView = target && targetsOf()[target].mode === env.mode ? env.view : undefined;
   env.reset({ target: target || env.target, view: keepView });
   state.best = null; $('bestNote').textContent = '';
   fillTargets(); inject(); render();
@@ -481,7 +557,8 @@ function startReplay(run) {
   stopAgent();
   const check = replay(run, Infinity, anat);
   state.replay = { run, env: replay(run, 0, anat).env, k: 0 };
-  if (TARGETS[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
+  if (!targetsOf()[run.target]) throw new Error('run is for another anatomy');
+  if (targetsOf()[run.target].mode !== env.mode) { env.reset({ target: run.target, view: run.view }); fillTargets(); }
   state.replay.env.setView(env.view);
   $('rp').style.display = 'block'; $('sR').max = run.actions.length; $('sR').value = 0;
   $('rpNote').textContent = check.ok ? 'Fingerprint verified: the replay reproduces the saved run.' : 'Fingerprint mismatch: this run was made with a different simulator version.';
@@ -523,7 +600,11 @@ $('tgt').onchange = (e) => doReset(e.target.value);
 $('sP').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
 $('sS').oninput = () => setView({ primary: +$('sP').value, secondary: +$('sS').value });
 $('bBest').onclick = best;
-$('cRoad').onchange = (e) => { state.roadmap = e.target.checked; render(); };
+$('cHint').onchange = (e) => { state.hint = e.target.checked; render(); };
+$('bRoad').onclick = () => {
+  if (state.roadmapOn) { state.roadmapOn = false; state.roadmap = null; state.roadMsg = ''; render(); return; }
+  state.roadmap = makeRoadmap(fluoro, curEnv(), { size: fluoroSize() }); state.roadmapOn = true; state.roadMsg = ''; render();
+};
 $('bSave').onclick = () => saveRun(env.getRun());
 $('bCopy').onclick = (e) => copy(JSON.stringify(env.getRun()), e.target);
 $('sR').oninput = (e) => seek(+e.target.value);
@@ -534,18 +615,21 @@ $('bPlay').onclick = () => {
   playT = setInterval(() => { const r = state.replay; if (!r || r.k >= r.run.actions.length) { clearInterval(playT); playT = null; $('bPlay').textContent = 'Play'; return; } seek(r.k + 1); }, 120);
 };
 $('bExit').onclick = exitReplay;
-$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !TARGETS[r.target]) throw new Error('not a run'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
+$('bLoad').onclick = () => { try { const r = JSON.parse($('taRun').value); if (!r.actions || !targetsOf()[r.target]) throw new Error('not a run for this anatomy'); saveRun(r); startReplay(r); } catch (err) { $('rpNote').textContent = 'Could not read that JSON: ' + err.message; $('rp').style.display = 'block'; } };
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,select,textarea')) return;
   const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
   if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
 });
+if (hasGL) { // probe first so a browser without WebGL logs no context errors
+  try { const t = document.createElement('canvas'); hasGL = !!(t.getContext('webgl2') || t.getContext('webgl')); } catch (e) { hasGL = false; }
+}
 if (hasGL) {
-  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using software render', err); hasGL = false; }
+  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using a 2D 3D-pane', err); hasGL = false; }
 }
 if (!hasGL) {
   // a canvas that failed to give a WebGL context can still be swapped for a fresh 2D one
-  for (const id of ['ct', 'fl']) { const old = $(id), c = old.cloneNode(false); old.replaceWith(c); }
+  const old = $('ct'), c = old.cloneNode(false); old.replaceWith(c);
 }
 // orbit
 {
@@ -557,16 +641,20 @@ if (!hasGL) {
     if (pts.size === 1) { orbit.th -= (e.clientX - p[0]) * 0.008; orbit.ph = Math.max(0.15, Math.min(2.95, orbit.ph - (e.clientY - p[1]) * 0.008)); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) orbit.r = Math.max(120, Math.min(700, orbit.r * pinch0 / d)); pinch0 = d; }
-    drawGL();
+    draw3D();
   });
   const up = (e) => { pts.delete(e.pointerId); pinch0 = 0; };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); drawGL(); }, { passive: false });
+  c.addEventListener('wheel', (e) => { e.preventDefault(); orbit.r = Math.max(120, Math.min(700, orbit.r * (1 + Math.sign(e.deltaY) * 0.08))); draw3D(); }, { passive: false });
 }
 
-window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
+window.wireLab = {
+  get env() { return env; }, get anat() { return anat; }, get fluoro() { return fluoro; }, get frame() { return lastFrame; },
+  draw: render, policy: scriptedPolicy, get hasGL() { return hasGL; }, save: saveRun, replay: startReplay, TARGETS, get targets() { return targetsOf(); },
+  bestView: (seg) => bestView(anat, seg, env.iso), setAnatomy, setCT, roadmap: () => $('bRoad').click(), state,
+};
 
-new ResizeObserver(() => { sizeGL(); drawGL(); }).observe($('ct'));
+new ResizeObserver(() => { sizeGL(); try { drawAll(); } catch (e) { console.error(e); } }).observe($('ct'));
 sizeGL();
 env.reset({ target: 'mid LAD' });
 fillTargets(); listRuns(); inject(); render();

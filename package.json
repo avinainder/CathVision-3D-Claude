@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "sim:demo": "node sim/demo/build.mjs",
     "sim:test": "node --test sim/test/*.test.mjs",
+    "sim:verify": "node sim/demo/build.mjs && node sim/demo/verify.mjs",
     "sim:mcp": "node sim/mcp/server.mjs"
   },
   "dependencies": {
