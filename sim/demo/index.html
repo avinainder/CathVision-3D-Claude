@@ -920,6 +920,95 @@ function runPolicy(env, policy = scriptedPolicy, maxSteps = 400) {
   return env.getRun();
 }
 
+// Software synthetic-fluoro projector (no WebGL). Used by the MCP server, tests and
+// thumbnails. Beer-Lambert style: each object adds path length through a tube of its
+// radius; the image is exp(-mu * thickness) per object, multiplied together.
+
+
+function renderFluoro(env, opts = {}) {
+  const N = opts.size || 256;
+  const fov = opts.fov || (env.mode === 'tavr' ? 190 : 150); // mm across at isocentre
+  const contrast = opts.contrast ?? 0; // 0..1 vessel opacification
+  const roadmap = opts.roadmap ?? 0;
+  const basis = carmBasis(env.view);
+  const iso = env.iso;
+  const img = new Float32Array(N * N).fill(1);
+  const px = N / fov;
+  const toPx = (p) => { const q = project(p, basis, iso); return [N / 2 + q[0] * px, N / 2 - q[1] * px, q[2]]; };
+
+  function tube(pts, radii, mu) {
+    const th = new Float32Array(N * N);
+    const P = pts.map(toPx);
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i];
+      const r = (Array.isArray(radii) ? radii[i] : radii) * px;
+      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - r - 1)), x1 = Math.min(N - 1, Math.ceil(Math.max(a[0], b[0]) + r + 1));
+      const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - r - 1)), y1 = Math.min(N - 1, Math.ceil(Math.max(a[1], b[1]) + r + 1));
+      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        let t = ((x + 0.5 - a[0]) * dx + (y + 0.5 - a[1]) * dy) / L2; t = Math.max(0, Math.min(1, t));
+        const ex = a[0] + t * dx - x - 0.5, ey = a[1] + t * dy - y - 0.5;
+        const d2 = ex * ex + ey * ey;
+        const rr = Math.max(r, 0.6);
+        if (d2 < rr * rr) {
+          const chord = 2 * Math.sqrt(rr * rr - d2) / px; // mm
+          const k = y * N + x; if (chord > th[k]) th[k] = chord;
+        }
+      }
+    }
+    for (let k = 0; k < N * N; k++) if (th[k] > 0) img[k] *= Math.exp(-mu * th[k]);
+  }
+
+  // body background: spine column and heart shadow
+  const spine = [];
+  for (let y = -160; y <= 160; y += 4) spine.push([0, y, -100]);
+  tube(spine, 18, 0.012);
+  const H = env.anat.heart;
+  const hs = [];
+  for (let s = -0.1; s <= 1.0; s += 0.05) hs.push(V.add(H.B, V.mul(H.L, s * H.H)));
+  tube(hs, hs.map((_, i) => H.rAt(Math.min(1, Math.max(0, i * 0.05 - 0.1))) * 0.95 + 4), 0.0028);
+
+  const tree = env.mode === 'tavr' ? 'aorta' : env.anat.segs[env.rootSeg].tree;
+  for (const id of env.anat.order) {
+    const s = env.anat.segs[id];
+    if (id === 'LV') continue;
+    const own = s.tree === tree;
+    const level = own ? Math.max(contrast, roadmap) : roadmap * 0.5;
+    if (level <= 0.001) continue;
+    tube(s.pts, s.radius, (id === 'AO' ? 0.018 : 0.32) * level);
+  }
+  // calcified valve (TAVR)
+  if (env.mode === 'tavr') {
+    const R = env.anat.root;
+    for (let k = 0; k < 18; k++) {
+      const psi = k * 20 + 7 * Math.sin(k * 3.1);
+      const c = V.add(V.add(R.A0, V.mul(R.a, 2 + 3 * Math.abs(Math.sin(k)))), V.mul(R.cuspDir(psi), 7 + 3 * Math.cos(k * 1.7)));
+      tube([c, V.add(c, V.mul(R.a, 2.5))], 1.3, 0.35);
+    }
+  }
+  tube(env.catheterPolyline(), 1.0, 0.5);
+  const w = env.wirePolyline();
+  tube(w, 0.22, 3.0);
+  const tipN = Math.min(w.length, env.mode === 'tavr' ? 8 : 30);
+  tube(w.slice(w.length - tipN), 0.3, 6.0);
+
+  // detector look: lift blacks, noise, circular field
+  const out = new Uint8ClampedArray(N * N);
+  let seed = (env.stepCount * 7919 + 13) >>> 0;
+  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) % 10000) / 10000; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = y * N + x;
+    const rx = (x - N / 2) / (N / 2), ry = (y - N / 2) / (N / 2), rr = Math.hypot(rx, ry);
+    let v = 0.12 + 0.78 * img[k];
+    v *= 1 - 0.25 * rr * rr;
+    v += (rnd() - 0.5) * 0.06;
+    if (rr > 0.98) v = 0.02;
+    out[k] = Math.max(0, Math.min(255, v * 255));
+  }
+  return { size: N, pixels: out, fov };
+}
+
+
 </script>
 <script>
 {
@@ -932,7 +1021,7 @@ const PRESETS = {
   tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
 };
 const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
-const hasGL = typeof THREE !== 'undefined';
+let hasGL = typeof THREE !== 'undefined'; // falls back to a 2D software renderer without WebGL
 
 // ---------- three.js scenes ----------
 let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
@@ -1013,6 +1102,7 @@ function addDyn(pts, r, col3d, cFl) {
 
 const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
 function sizeGL() {
+  if (!hasGL) return;
   for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
     const w = c.clientWidth, h = c.clientHeight;
     if (!w) continue;
@@ -1022,7 +1112,7 @@ function sizeGL() {
 }
 
 function drawGL() {
-  if (!hasGL) return;
+  if (!hasGL) return draw2D();
   const e = state.replay ? state.replay.env : env;
   clearDyn();
   addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
@@ -1055,6 +1145,65 @@ function drawGL() {
   const far = V.add(iso, V.mul(b.dir, 160));
   beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
   R1.render(S1, C1); R2.render(S2, C2);
+}
+
+
+// ---------- 2D software fallback (no WebGL) ----------
+const off = document.createElement('canvas'); let offImg = null;
+function fit2D(c) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
+  return c.getContext('2d');
+}
+function draw2D() {
+  const e = state.replay ? state.replay.env : env;
+  // fluoro
+  const fc = $('fl'), fx = fit2D(fc);
+  if (fx && fc.width) {
+    const N = 300;
+    const f = renderFluoro(e, { size: N, contrast: state.contrast, roadmap: state.roadmap ? 0.35 : 0 });
+    if (off.width !== N || !offImg) { off.width = N; off.height = N; const oc = off.getContext('2d'); if (!oc) return; offImg = oc.createImageData(N, N); }
+    const d = offImg.data;
+    for (let k = 0; k < N * N; k++) { const v = f.pixels[k]; d[4 * k] = d[4 * k + 1] = d[4 * k + 2] = v; d[4 * k + 3] = 255; }
+    off.getContext('2d').putImageData(offImg, 0, 0);
+    const S = Math.min(fc.width, fc.height);
+    fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
+    fx.imageSmoothingEnabled = true;
+    fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
+  }
+  // roadmap: orbiting projection of centrelines
+  const cc = $('ct'), cx = fit2D(cc);
+  if (!cx || !cc.width) return;
+  const iso = e.iso;
+  const dir = [Math.sin(orbit.ph) * Math.sin(orbit.th), Math.cos(orbit.ph), Math.sin(orbit.ph) * Math.cos(orbit.th)];
+  const fwd = V.mul(dir, -1), right = V.norm(V.cross(fwd, [0, 1, 0])), up = V.norm(V.cross(right, fwd));
+  const B = { dir, fwd, right, up, dist: orbit.r * 2.2 };
+  const sc = Math.min(cc.width, cc.height) / 210 * (330 / orbit.r);
+  const P = (p) => { const q = project(p, B, iso); return [cc.width / 2 + q[0] * sc, cc.height / 2 - q[1] * sc, q[2]]; };
+  cx.clearRect(0, 0, cc.width, cc.height);
+  const line = (pts, w, col, alpha = 1) => {
+    if (pts.length < 2) return;
+    cx.globalAlpha = alpha; cx.strokeStyle = col; cx.lineWidth = Math.max(1, w * sc); cx.lineCap = cx.lineJoin = 'round';
+    cx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); }); cx.stroke(); cx.globalAlpha = 1;
+  };
+  // heart outline (faint)
+  const H = anat.heart;
+  line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35);
+  const segs = anat.order.filter((id) => id !== 'LV').map((id) => [id, anat.segs[id]]).sort((a, b) => P(b[1].pts[0])[2] - P(a[1].pts[0])[2]);
+  for (const [id, s] of segs) {
+    const ao = id === 'AO';
+    const r = ao ? s.radius[Math.floor(s.radius.length * 0.8)] : s.radius[0];
+    line(s.pts, r * 2, ao ? '#7a2a33' : '#c8434f', ao ? 0.5 : 0.95);
+  }
+  line(e.catheterPolyline(), 2, '#9aa3ad');
+  const w = e.wirePolyline();
+  line(w, 0.9, '#22c3d6');
+  line(w.slice(w.length - (e.mode === 'tavr' ? 10 : 30)), 1.1, '#7ff0ff');
+  const T = e.T, ts = anat.segs[T.seg], tp = P(ts.pts[Math.round(T.frac * ts.len)]);
+  cx.strokeStyle = '#ffc43d'; cx.lineWidth = 2 * Math.min(2, window.devicePixelRatio || 1);
+  cx.beginPath(); cx.arc(tp[0], tp[1], (e.mode === 'tavr' ? 10 : 5) * sc, 0, 2 * Math.PI); cx.stroke();
+  line([iso, V.add(iso, V.mul(carmBasis(e.view).dir, 160))], 0.6, '#22c3d6', 0.8);
 }
 
 // ---------- UI ----------
@@ -1228,6 +1377,13 @@ document.addEventListener('keydown', (e) => {
   const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
   if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
 });
+if (hasGL) {
+  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using software render', err); hasGL = false; }
+}
+if (!hasGL) {
+  // a canvas that failed to give a WebGL context can still be swapped for a fresh 2D one
+  for (const id of ['ct', 'fl']) { const old = $(id), c = old.cloneNode(false); old.replaceWith(c); }
+}
 // orbit
 {
   const c = $('ct'); const pts = new Map(); let pinch0 = 0;
@@ -1247,13 +1403,8 @@ document.addEventListener('keydown', (e) => {
 
 window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
 
-if (hasGL) {
-  try { initGL(); } catch (err) { console.error(err); }
-  const ro = new ResizeObserver(() => { sizeGL(); drawGL(); }); ro.observe($('ct')); ro.observe($('fl'));
-  sizeGL();
-} else {
-  $('status').textContent = '3D library did not load; readouts still work.';
-}
+new ResizeObserver(() => { sizeGL(); drawGL(); }).observe($('ct'));
+sizeGL();
 env.reset({ target: 'mid LAD' });
 fillTargets(); listRuns(); inject(); render();
 requestAnimationFrame(frame);

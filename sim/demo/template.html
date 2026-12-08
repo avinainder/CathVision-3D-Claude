@@ -184,7 +184,7 @@ const PRESETS = {
   tavr: ['AP CAU 10', 'RAO 20 CAU 25', 'LAO 5 CAU 10', 'AP', 'LAO 40'],
 };
 const PRESET_NAMES = { 'AP CAU 10': 'Coplanar AP CAU 10', 'RAO 20 CAU 25': 'Cusp overlap RAO 20 CAU 25', 'LAO 45 CAU 30': 'Spider LAO 45 CAU 30' };
-const hasGL = typeof THREE !== 'undefined';
+let hasGL = typeof THREE !== 'undefined'; // falls back to a 2D software renderer without WebGL
 
 // ---------- three.js scenes ----------
 let R1, R2, S1, S2, C1, C2, dyn1 = [], dyn2 = [], fluoroVessels = [], targetMarker, beamLine;
@@ -265,6 +265,7 @@ function addDyn(pts, r, col3d, cFl) {
 
 const orbit = { th: 0.5, ph: 1.25, r: 330, tgt: [0, 0, 0] };
 function sizeGL() {
+  if (!hasGL) return;
   for (const [r, c] of [[R1, $('ct')], [R2, $('fl')]]) {
     const w = c.clientWidth, h = c.clientHeight;
     if (!w) continue;
@@ -274,7 +275,7 @@ function sizeGL() {
 }
 
 function drawGL() {
-  if (!hasGL) return;
+  if (!hasGL) return draw2D();
   const e = state.replay ? state.replay.env : env;
   clearDyn();
   addDyn(e.catheterPolyline(), 1.0, 0x9aa3ad, 0.55);
@@ -307,6 +308,65 @@ function drawGL() {
   const far = V.add(iso, V.mul(b.dir, 160));
   beamLine.geometry.setFromPoints([new THREE.Vector3(...iso), new THREE.Vector3(...far)]);
   R1.render(S1, C1); R2.render(S2, C2);
+}
+
+
+// ---------- 2D software fallback (no WebGL) ----------
+const off = document.createElement('canvas'); let offImg = null;
+function fit2D(c) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
+  return c.getContext('2d');
+}
+function draw2D() {
+  const e = state.replay ? state.replay.env : env;
+  // fluoro
+  const fc = $('fl'), fx = fit2D(fc);
+  if (fx && fc.width) {
+    const N = 300;
+    const f = renderFluoro(e, { size: N, contrast: state.contrast, roadmap: state.roadmap ? 0.35 : 0 });
+    if (off.width !== N || !offImg) { off.width = N; off.height = N; const oc = off.getContext('2d'); if (!oc) return; offImg = oc.createImageData(N, N); }
+    const d = offImg.data;
+    for (let k = 0; k < N * N; k++) { const v = f.pixels[k]; d[4 * k] = d[4 * k + 1] = d[4 * k + 2] = v; d[4 * k + 3] = 255; }
+    off.getContext('2d').putImageData(offImg, 0, 0);
+    const S = Math.min(fc.width, fc.height);
+    fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
+    fx.imageSmoothingEnabled = true;
+    fx.drawImage(off, (fc.width - S) / 2, (fc.height - S) / 2, S, S);
+  }
+  // roadmap: orbiting projection of centrelines
+  const cc = $('ct'), cx = fit2D(cc);
+  if (!cx || !cc.width) return;
+  const iso = e.iso;
+  const dir = [Math.sin(orbit.ph) * Math.sin(orbit.th), Math.cos(orbit.ph), Math.sin(orbit.ph) * Math.cos(orbit.th)];
+  const fwd = V.mul(dir, -1), right = V.norm(V.cross(fwd, [0, 1, 0])), up = V.norm(V.cross(right, fwd));
+  const B = { dir, fwd, right, up, dist: orbit.r * 2.2 };
+  const sc = Math.min(cc.width, cc.height) / 210 * (330 / orbit.r);
+  const P = (p) => { const q = project(p, B, iso); return [cc.width / 2 + q[0] * sc, cc.height / 2 - q[1] * sc, q[2]]; };
+  cx.clearRect(0, 0, cc.width, cc.height);
+  const line = (pts, w, col, alpha = 1) => {
+    if (pts.length < 2) return;
+    cx.globalAlpha = alpha; cx.strokeStyle = col; cx.lineWidth = Math.max(1, w * sc); cx.lineCap = cx.lineJoin = 'round';
+    cx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); }); cx.stroke(); cx.globalAlpha = 1;
+  };
+  // heart outline (faint)
+  const H = anat.heart;
+  line([H.B, V.add(H.B, V.mul(H.L, H.H))], H.RB * 1.6, '#3a1d22', 0.35);
+  const segs = anat.order.filter((id) => id !== 'LV').map((id) => [id, anat.segs[id]]).sort((a, b) => P(b[1].pts[0])[2] - P(a[1].pts[0])[2]);
+  for (const [id, s] of segs) {
+    const ao = id === 'AO';
+    const r = ao ? s.radius[Math.floor(s.radius.length * 0.8)] : s.radius[0];
+    line(s.pts, r * 2, ao ? '#7a2a33' : '#c8434f', ao ? 0.5 : 0.95);
+  }
+  line(e.catheterPolyline(), 2, '#9aa3ad');
+  const w = e.wirePolyline();
+  line(w, 0.9, '#22c3d6');
+  line(w.slice(w.length - (e.mode === 'tavr' ? 10 : 30)), 1.1, '#7ff0ff');
+  const T = e.T, ts = anat.segs[T.seg], tp = P(ts.pts[Math.round(T.frac * ts.len)]);
+  cx.strokeStyle = '#ffc43d'; cx.lineWidth = 2 * Math.min(2, window.devicePixelRatio || 1);
+  cx.beginPath(); cx.arc(tp[0], tp[1], (e.mode === 'tavr' ? 10 : 5) * sc, 0, 2 * Math.PI); cx.stroke();
+  line([iso, V.add(iso, V.mul(carmBasis(e.view).dir, 160))], 0.6, '#22c3d6', 0.8);
 }
 
 // ---------- UI ----------
@@ -480,6 +540,13 @@ document.addEventListener('keydown', (e) => {
   const m = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
   if (m) { e.preventDefault(); act(m); } else if (e.key === ' ') { e.preventDefault(); inject(); }
 });
+if (hasGL) {
+  try { initGL(); } catch (err) { console.warn('WebGL unavailable, using software render', err); hasGL = false; }
+}
+if (!hasGL) {
+  // a canvas that failed to give a WebGL context can still be swapped for a fresh 2D one
+  for (const id of ['ct', 'fl']) { const old = $(id), c = old.cloneNode(false); old.replaceWith(c); }
+}
 // orbit
 {
   const c = $('ct'); const pts = new Map(); let pinch0 = 0;
@@ -499,13 +566,8 @@ document.addEventListener('keydown', (e) => {
 
 window.wireLab = { env, anat, draw: render, save: saveRun, replay: startReplay, TARGETS, bestView: (seg) => bestView(anat, seg, env.iso) };
 
-if (hasGL) {
-  try { initGL(); } catch (err) { console.error(err); }
-  const ro = new ResizeObserver(() => { sizeGL(); drawGL(); }); ro.observe($('ct')); ro.observe($('fl'));
-  sizeGL();
-} else {
-  $('status').textContent = '3D library did not load; readouts still work.';
-}
+new ResizeObserver(() => { sizeGL(); drawGL(); }).observe($('ct'));
+sizeGL();
 env.reset({ target: 'mid LAD' });
 fillTargets(); listRuns(); inject(); render();
 requestAnimationFrame(frame);

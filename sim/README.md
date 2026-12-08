@@ -12,7 +12,7 @@ A browser-native guidewire navigation simulator for **coronaries** and the **aor
 | `core/fluoro2d.js` | Software synthetic-fluoro renderer (no WebGL) and a tiny PNG encoder, for the MCP server and tests. |
 | `demo/template.html` → `demo/index.html` | The interactive page (three.js r128 from cdnjs). `node sim/demo/build.mjs` inlines the core into one self-contained file. |
 | `mcp/server.mjs` | stdio MCP server: `reset`, `step`, `observe`, `set_view`, `best_view`, `fluoro_frame` (PNG), `get_run`, `replay_check`, `list_targets`. |
-| `test/sim.test.mjs` | `node --test sim/test` |
+| `test/sim.test.mjs` | `npm run sim:test` |
 
 ## Model
 

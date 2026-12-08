@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "sim:demo": "node sim/demo/build.mjs",
-    "sim:test": "node --test sim/test",
+    "sim:test": "node --test sim/test/*.test.mjs",
     "sim:mcp": "node sim/mcp/server.mjs"
   },
   "dependencies": {
