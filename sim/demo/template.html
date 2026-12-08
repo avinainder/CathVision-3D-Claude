@@ -166,6 +166,9 @@ wireLab.save(env.getRun());</pre>
   <p>Inspired by Lumen by Seldinger (github.com/SeldingerMed/seldinger-lumen, Apache-2.0): insert/twist actions, replayable runs and agent tools. No Lumen code is included. 3D rendering by three.js (MIT). C-arm convention from CathVision-3D.</p>
 </footer>
 
+<script>
+window.addEventListener('error', (e) => { const s = document.getElementById('status'); if (s) s.textContent = 'Page error: ' + (e.message || e) + (e.lineno ? ' (line ' + e.lineno + ')' : ''); });
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 /*__SIM_CORE__*/
